@@ -4726,24 +4726,19 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
           onReply={handleEscortReply}
         />
       )}
-      {escort.unverified && !escort.active && (
-        <div role="alert" className="absolute right-3 top-3 z-[100] flex max-w-[94vw] items-center gap-2 rounded-xl bg-amber-100 px-4 py-2 text-sm text-amber-950 shadow">
-          {escort.unverified}
-          <button type="button" className="p-2" aria-label={language === 'English' ? 'Dismiss' : 'Đóng'} onClick={escort.dismissWarning}><X size={18} /></button>
-        </div>
-      )}
       {escort.active && !showEscortConfirmation && (
         <div className="absolute right-3 top-3 z-[100] flex max-w-[94vw] items-center gap-3 rounded-xl bg-stone-900 px-4 py-2 text-sm text-white shadow">
           <span role="status" className="min-w-0 [overflow-wrap:anywhere]">{escort.activeStatus === 'RETURNING'
             ? (escort.active.en ? 'Returning to patrol route' : 'Đang quay lại tuyến')
             : escort.active.name}
+            {escort.unverified && <span role="alert" className="block text-amber-200">{escort.unverified}</span>}
             <span className="block text-amber-200">{escort.stopState === 'unknown'
               ? (escort.active.en ? 'Stop unconfirmed. Tap again to retry.' : 'Chưa xác nhận dừng. Chạm lại để thử.')
-              : escort.reconnecting ? (escort.active.en ? 'Checking trip status…' : 'Đang kiểm tra lại chuyến đi…')
+              : escort.reconnecting ? (escort.unverified ? null : escort.active.en ? 'Checking trip status…' : 'Đang kiểm tra lại chuyến đi…')
               : escort.stopState || escort.activeStatus === 'CANCELLING'
                 ? (escort.active.en ? 'Waiting for stop confirmation…' : 'Đang chờ xác nhận dừng…') : null}</span>
           </span>
-          {escort.activeStatus !== 'RETURNING' && <button
+          {(escort.reconnecting || escort.activeStatus !== 'RETURNING') && <button
             type="button"
             disabled={escort.stopState === 'sending' || (!escort.reconnecting && escort.activeStatus === 'CANCELLING')}
             className="shrink-0 rounded-lg bg-red-700 px-3 py-2 font-semibold disabled:opacity-60"

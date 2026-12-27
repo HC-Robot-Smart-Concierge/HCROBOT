@@ -1,6 +1,5 @@
 """Local Wi-Fi sampling and guarded same-profile AP selection for the Pi watchdog."""
 from collections import deque
-from http.client import HTTPConnection, HTTPException
 import json
 import logging
 import os
@@ -9,7 +8,8 @@ import re
 import subprocess
 import time
 
-from scripts.wifi_watchdog import is_manual_switch_active, run_nmcli, split_terse, has_internet
+from scripts.wifi_watchdog import (is_manual_switch_active, run_nmcli, split_terse, has_internet,
+                                   robot_idle, service_checks, services_ready)
 from scripts.pi_network_status import gateway_sample, LINK_STATUS
 
 LOG = logging.getLogger("hcrobot.wifi_roaming")
@@ -28,7 +28,10 @@ def iw(interface, *args):
 
 
 def link(interface):
-    raw = iw(interface, "link")
+    return parse_link(iw(interface, "link"))
+
+
+def parse_link(raw):
     ap = re.search(r"Connected to (" + MAC + r")\b", raw, re.I)
     name = re.search(r"^\s*SSID: (.+)$", raw, re.M)
     level = re.search(r"signal:\s*(-\d+) dBm", raw)
@@ -60,19 +63,6 @@ def choose_ap(current, networks, scan):
         if dbm + GAIN_DB <= power < 0 and (not best or power > best[0]):
             best = power, address
     return best[1] if best else None
-
-
-def robot_idle():
-    # Do not ask a remote server whether it is safe to interrupt the local radio.
-    conn = HTTPConnection("127.0.0.1", 8000, timeout=0.8)
-    try:
-        conn.request("GET", "/api/v1/system/roaming_ready")
-        response = conn.getresponse()
-        return response.status == 200 and json.loads(response.read(256)).get("ready") is True
-    except (OSError, HTTPException, ValueError, AttributeError):
-        return False
-    finally:
-        conn.close()
 
 
 class LinkQuality:
@@ -115,7 +105,16 @@ class RoamingMonitor:
         self.next_scan = 0
         self.outcome = None
 
+    def reset_link(self, network):
+        self.weak_since = self.idle_since = None
+        self.network = network
+        self.quality = LinkQuality()
+        self.outcome = None
+
     def publish(self, state, current):
+        network = current[:2] if current else None
+        if network != self.network:
+            self.reset_link(network)
         data = {"ts": time.time(), "smart_roaming": self.enabled, "roaming": state,
                 "bssid": current[1] if current else None, "limited": self.quality.limited,
                 "last_roam": self.outcome}
@@ -143,20 +142,24 @@ class RoamingMonitor:
 
     def switch(self, current, uuid, ap):
         self.publish("switching", current)
+        if is_manual_switch_active() or not robot_idle():
+            return "unchanged"
         self.next_scan = time.monotonic() + COOLDOWN
         self.weak_since = self.idle_since = None
         self.activate(uuid, ap)
-        time.sleep(2)
         try:
-            after = link(self.interface)
-            if is_manual_switch_active():
-                return "unverified"
-            if after and after[:2] == (current[0], ap) and after[2] > current[2] and has_internet():
-                return "roamed"
-            if after and after[1] != ap:
-                return "unchanged"
-            if after and self.profile() != uuid:
-                return "unchanged"
+            for _ in range(2):
+                time.sleep(2)
+                after = link(self.interface)
+                if is_manual_switch_active():
+                    return "unverified"
+                if after and (after[:2] != (current[0], ap) or self.profile() != uuid):
+                    return "unchanged"
+                if after and after[2] > current[2] and has_internet() and services_ready(service_checks()):
+                    verified = link(self.interface)
+                    if verified and verified[:2] == after[:2] and not is_manual_switch_active():
+                        return "roamed"
+                    return "unverified"
         except (OSError, subprocess.SubprocessError):
             return "unverified"
         if is_manual_switch_active() or not robot_idle():
@@ -173,11 +176,7 @@ class RoamingMonitor:
         current = link(self.interface)
         network = current[:2] if current else None
         if network != self.network or self.last_sample is None or now - self.last_sample > 15:
-            self.weak_since = self.idle_since = None
-            self.network = network
-            previous = self.quality.limited
-            self.quality = LinkQuality()
-            self.quality.limited = previous
+            self.reset_link(network)
         self.last_sample = now
         _, reply, latency = gateway_sample(self.interface) if current else (None, None, None)
         self.quality.update(current[2] if current else None, reply, latency)
@@ -199,6 +198,8 @@ class RoamingMonitor:
         uuid = self.profile()
         if not uuid:
             return self.publish("profile_locked", current)
+        if not robot_idle() or is_manual_switch_active():
+            return self.publish("deferred", current)
         result = run_nmcli(["-t", "-f", "BSSID,SSID,SECURITY", "device", "wifi", "list",
                             "ifname", self.interface, "--rescan", "yes"], timeout=12)
         if result.returncode:
@@ -212,6 +213,9 @@ class RoamingMonitor:
             return self.publish("no_better_ap", fresh)
         if self.profile() != uuid or not robot_idle() or is_manual_switch_active():
             return self.publish("deferred", fresh)
-        self.outcome = self.switch(fresh, uuid, target)
+        outcome = self.switch(fresh, uuid, target)
+        after = link(self.interface)
+        self.reset_link(after[:2] if after else None)
+        self.outcome = outcome
         LOG.info("Smart roaming on %s: %s", self.interface, self.outcome)
-        self.publish("cooldown", link(self.interface))
+        self.publish("cooldown", after)

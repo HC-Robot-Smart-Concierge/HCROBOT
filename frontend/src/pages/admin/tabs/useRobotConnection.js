@@ -22,12 +22,14 @@ export function robotConnection({ hardware, extra, robotId, piNav, checking, ros
     : mqtt?.broker_connected === false ? false : mqtt?.broker_connected ? flag(online) : null;
   const connected = pi?.connected && wifi?.connected;
   const ssid = connected ? wifi.ssid || null : null;
-  const details = valid && pi?.connected && extra?.data && extra.target === hardware.target && now - extra.receivedAt <= MAX_AGE_MS
-    && (!extra.data.ssid || extra.data.ssid === ssid) ? extra.data : null;
-  const dbm = connected ? metric(wifi, /^-?\d+(?:\.\d+)?\s*dBm$/i, -120, 0) : null;
-  const percent = connected ? metric(wifi, /^\d+(?:\.\d+)?%$/, 0, 100) : null;
-  const weak = wifi?.status === 'degraded' || (dbm != null && dbm <= -76) || (percent != null && percent < 35);
-  const status = details?.switching === true ? 'switching'
+  const ap = connected ? wifi.bssid?.toLowerCase() : null;
+  const recent = valid && pi?.connected && extra?.data && extra.target === hardware.target && now - extra.receivedAt <= MAX_AGE_MS
+    && (!extra.data.ssid || extra.data.ssid === ssid) && (!ap || extra.data.bssid?.toLowerCase() === ap) ? extra.data : null;
+  const details = connected && recent?.bssid && recent.ssid === ssid && !recent.switching ? recent : null;
+  const dbm = connected ? inRange(details?.signal_dbm, -120, -1) ?? metric(wifi, /^-?\d+(?:\.\d+)?\s*dBm$/i, -120, 0) : null;
+  const percent = connected ? inRange(details?.signal_percent, 0, 100) ?? metric(wifi, /^\d+(?:\.\d+)?%$/, 0, 100) : null;
+  const weak = (details?.signal_dbm == null && wifi?.status === 'degraded') || (dbm != null && dbm <= -76) || (percent != null && percent < 35);
+  const status = recent?.switching === true ? 'switching'
     : !hardware ? 'loading' : !valid ? 'unavailable'
       : pi?.connected === false ? 'unreachable'
         : connected ? (weak ? 'weak' : 'online')
@@ -37,15 +39,16 @@ export function robotConnection({ hardware, extra, robotId, piNav, checking, ros
   const transportMs = pi?.connected && (data.transport === 'http' || (data.transport === 'mqtt' && ackRecent))
     ? inRange(pi.latency_ms, 0, 60000) : null;
   return {
+    eco: robotId && data?.eco?.profile === robotId ? data.eco : null,
     robotId, status, ssid, percent, dbm, speed: connected ? wifi.speed : null,
-    bssid: connected ? details?.bssid || null : null,
+    bssid: connected ? ap || details?.bssid?.toLowerCase() || null : null,
     latencyMs: gateway ?? transportMs,
     latencySource: gateway != null ? 'gateway' : transportMs != null ? data.transport : null,
     packetLoss: connected ? inRange(details?.packet_loss_percent, 0, 100) : null,
     samples: details?.gateway_samples,
     limited: flag(details?.limited), smartRoaming: flag(details?.smart_roaming),
     roaming: details?.roaming, lastRoam: details?.last_roam,
-    internet: flag(details?.internet), mqttConnected,
+    internet: flag(details?.internet), backend: flag(details?.backend), piMqtt: flag(details?.pi_mqtt), mqttConnected,
     rosConnected: piNav || checking ? null : flag(rosConnected),
     mode: checking ? null : piNav ? 'pi' : 'ros',
     receivedAt: hardware?.receivedAt,

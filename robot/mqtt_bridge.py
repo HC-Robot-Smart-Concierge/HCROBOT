@@ -74,8 +74,10 @@ class PiMQTTBridge(MotionPublisher):
         estop_path: Optional[Path] = None,
         controller_path: Optional[Path] = None,
         on_halt: Optional[Callable[[bool], None]] = None,
+        eco=None,
     ) -> None:
         self.safety = safety
+        self.eco = eco
         self.sensor_reader = sensor_reader
         self.hardware_provider = hardware_provider
         self.pose_provider = pose_provider
@@ -164,6 +166,11 @@ class PiMQTTBridge(MotionPublisher):
             return self._connected
 
     def start(self) -> bool:
+        if self.eco is not None:
+            from scripts.lidar_service import pi_power_monitor, bandwidth_limited
+            threading.Thread(target=self.eco.watch, name="pi-eco", daemon=True,
+                             args=(self._stop_event, pi_power_monitor.get,
+                                   lambda: self._link.weak or bandwidth_limited())).start()
         if not self.enabled:
             logger.info("MQTT bridge trên Pi 5 đang tắt trong cấu hình.")
             return False
@@ -821,6 +828,11 @@ class PiMQTTBridge(MotionPublisher):
         elif topic == self.topic("cmd/system"):
             if getattr(msg, "retain", False) and payload.get("action") != "stop":
                 ok, detail = False, "retained_system_command"
+            elif payload.get("action") == "set_eco_mode":
+                if (not self.eco or payload.get("robot_id") != self.robot_id
+                        or not isinstance(cmd_id, str) or not cmd_id):
+                    return self._publish_ack(cmd_id, False, "eco_unavailable")
+                return self.eco.submit(payload, lambda ok, detail: self._publish_ack(cmd_id, ok, detail))
             else:
                 ok, detail = self._handle_system_payload(payload)
             self._publish_ack(cmd_id, ok, detail)
@@ -898,6 +910,8 @@ class PiMQTTBridge(MotionPublisher):
                 snap = None
 
         data: dict[str, Any] = {"ts": round(time.time(), 3), "robot_id": self.robot_id}
+        if self.eco:
+            data["eco_active"] = self.eco.active
         if self.pi_nav and self.radio:
             data["wifi_radio"] = self.radio.status()
         with self._motion_lock:
@@ -919,6 +933,8 @@ class PiMQTTBridge(MotionPublisher):
         if hasattr(self.safety, "status"):
             try:
                 data["safety"] = self.safety.status()
+                if self.eco:
+                    data["safety"] = {**data["safety"], "undervoltage_now": self.eco.undervoltage_now}
                 if self.pi_nav and self.broker_host in ("127.0.0.1", "localhost", "::1"):
                     with self._motion_lock:
                         data["safety"]["controller"] = self.controller
@@ -966,6 +982,8 @@ class PiMQTTBridge(MotionPublisher):
             return None
 
         payload = dict(hw)
+        if self.eco:
+            payload["eco"] = {**self.eco.status(), "robot_id": self.robot_id}
         missing = self._inspect_hardware_missing(payload)
         bat = payload.get("battery") if isinstance(payload.get("battery"), dict) else None
         bat_pct = bat.get("percent") if isinstance(bat, dict) else None
@@ -1068,11 +1086,13 @@ class PiMQTTBridge(MotionPublisher):
         if self._link.weak and self.controller == "wsl":
             # Keep the heartbeat below the ROS 2 motion freshness window (0.6 s).
             return 0.30, max(self.sensor_interval_sec, 1.0), max(self.hardware_interval_sec, 4.0)
-        return 0.15, self.sensor_interval_sec, self.hardware_interval_sec
+        hardware = max(4.0, self.hardware_interval_sec) if self.eco and self.eco.active else self.hardware_interval_sec
+        return 0.15, self.sensor_interval_sec, hardware
 
     def _telemetry_loop(self) -> None:
         last_sensor_pub = last_hw_pub = last_motion_pub = 0.0
         last_motion = last_state = None
+        last_eco = None
         while not self._stop_event.is_set():
             now_mono = time.monotonic()
 
@@ -1087,7 +1107,8 @@ class PiMQTTBridge(MotionPublisher):
                     publish_json(client, self.topic("telemetry/motion"),
                                  {"motion": motion, "ts": time.time()})
                     last_motion_pub, last_motion = now_mono, motion
-                state = (self.emergency_stopped, self._owner, self._link.weak)
+                state = (self.emergency_stopped, self._owner, self._link.weak,
+                         self.eco.undervoltage_now if self.eco else False)
                 if state != last_state or now_mono - last_sensor_pub >= sensor_interval:
                     last_sensor_pub, last_state = now_mono, state
                     try:
@@ -1118,7 +1139,9 @@ class PiMQTTBridge(MotionPublisher):
                             self._last_error = str(exc)
                         logger.warning("[MQTT TRACE] ❌ Lỗi gửi telemetry/sensors: %s", exc)
 
-                if now_mono - last_hw_pub >= hardware_interval:
+                eco = (self.eco.mode, self.eco.active) if self.eco else None
+                if eco != last_eco or now_mono - last_hw_pub >= hardware_interval:
+                    last_eco = eco
                     last_hw_pub = now_mono
                     hw = self._build_hardware_telemetry()
                     if hw is not None:

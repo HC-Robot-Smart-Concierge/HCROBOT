@@ -513,6 +513,16 @@ async def stop_workflow(workflow_id: str, repo: WorkflowRepository = Depends(get
     return {"status": "ok"}
 
 
+@router.post("/{workflow_id}/preflight", dependencies=[Depends(require_admin)])
+async def workflow_preflight(workflow_id: str, payload: WorkflowExecuteRequest,
+                             repo: WorkflowRepository = Depends(get_workflow_repository)):
+    from app.services.workflow_runtime import workflow_runtime
+    wf = await repo.get_by_id(workflow_id)
+    if not wf:
+        raise HTTPException(404, "Không tìm thấy Workflow")
+    return await workflow_runtime.preflight(wf, repo, payload.robot_id, payload.map_id)
+
+
 @router.post("/{workflow_id}/execute", response_model=WorkflowExecuteResponse, summary="Gửi workflow hoặc tạo lượt chạy xe thật", dependencies=[Depends(require_admin)])
 async def execute_workflow(
     workflow_id: str,
@@ -532,13 +542,17 @@ async def execute_workflow(
         from app.services.workflow_runtime import workflow_runtime
         try:
             run = await workflow_runtime.enqueue(wf, repo, target_robot_id,
-                                                 local_only=True, map_id=payload.map_id)
+                                                 local_only=True, map_id=payload.map_id,
+                                                 manual=True, resume_from=payload.resume_from,
+                                                 review_revision=payload.review_revision)
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
         if not run:
             raise HTTPException(status_code=409, detail="Không tạo được lượt chạy workflow.")
         return WorkflowExecuteResponse(status=run["status"], message="Đã tạo lượt chạy; chờ kiểm tra Nav2 và định vị.",
                                        workflow_id=wf.id, executed_steps=0, logs=[], run_id=run["id"])
+    if payload.resume_from or payload.review_revision:
+        raise HTTPException(409, "Chỉ khôi phục lượt chạy xe thật.")
     steps = await validated_route_steps(wf.steps or [], repo)
     if not steps:
         raise HTTPException(status_code=422, detail="Workflow chưa có bước")

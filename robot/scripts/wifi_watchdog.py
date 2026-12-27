@@ -18,9 +18,11 @@ from __future__ import annotations
 
 import argparse
 from datetime import datetime, timezone
+from http.client import HTTPConnection, HTTPSConnection, HTTPException
 import json
 import logging
 import os
+import re
 from pathlib import Path
 import signal
 import socket
@@ -29,6 +31,7 @@ import sys
 import time
 from typing import Any, Callable, Dict, List, Optional, Tuple
 import urllib.request
+from urllib.parse import urlsplit
 
 MANUAL_SWITCH_STATUS_FILE = Path("/tmp/hcrobot_wifi_switch_status.json")
 WATCHDOG_STATUS_FILE = Path("/tmp/hcrobot_wifi_watchdog_status.json")
@@ -110,6 +113,66 @@ def has_internet(http_timeout: float = 4.0, tcp_timeout: float = 3.0) -> bool:
         except OSError:
             continue
     return False
+
+
+def _get_json(connection, path):
+    try:
+        connection.request("GET", path)
+        response = connection.getresponse()
+        if response.status == 200:
+            data = json.loads(response.read(8192))
+            if isinstance(data, dict):
+                return data
+    except (OSError, HTTPException, ValueError):
+        pass
+    finally:
+        connection.close()
+    return {}
+
+
+def local_status():
+    return _get_json(HTTPConnection("127.0.0.1", 8000, timeout=0.8), "/api/v1/system/roaming_ready")
+
+
+def robot_idle():
+    return local_status().get("ready") is True
+
+
+def backend_online():
+    # Only use the operator's configured origin. Captive portal redirects are not a health check.
+    origin = os.getenv("HCROBOT_BACKEND_URL", "").strip()
+    if not origin:
+        return None
+    try:
+        url = urlsplit(origin)
+        if url.scheme not in ("http", "https") or not url.hostname or url.username or url.query or url.fragment:
+            return False
+        client = HTTPSConnection if url.scheme == "https" else HTTPConnection
+        data = _get_json(client(url.hostname, url.port, timeout=1.5), url.path.rstrip("/") + "/health")
+        return data.get("status") == "online" and bool(data.get("system"))
+    except ValueError:
+        return False
+
+
+def service_checks():
+    backend = backend_online()
+    local = local_status()
+    return {"backend": backend, "pi_mqtt": local.get("mqtt")}
+
+
+def services_ready(checks):
+    # A machine without a configured backend has no backend measurement.
+    return checks.get("backend") is not False and checks.get("pi_mqtt") is True
+
+
+def read_bssid(interface):
+    try:
+        result = subprocess.run(["iw", "dev", interface, "link"], capture_output=True, text=True,
+                                timeout=1, check=True, env={**os.environ, "LC_ALL": "C"})
+        match = re.search(r"Connected to ((?:[0-9a-f]{2}:){5}[0-9a-f]{2})\b", result.stdout, re.I)
+        return match[1].lower() if match else None
+    except (OSError, subprocess.SubprocessError):
+        return None
 
 
 def is_manual_switch_active(
@@ -237,7 +300,7 @@ def list_saved_wifi_profiles(nmcli_runner: Callable[..., Any] = run_nmcli) -> Li
                 k = k.strip()
                 v = v.strip()
                 if k == "802-11-wireless.ssid" and v:
-                    ssid = v
+                    ssid = ":".join(split_terse(v))
                 elif k == "connection.autoconnect":
                     autoconnect = v.lower() in ("yes", "true", "1")
                 elif k == "connection.autoconnect-priority":
@@ -295,6 +358,7 @@ class WifiWatchdog:
         cooldown_sec: int = DEFAULT_COOLDOWN_SEC,
         all_failed_backoff_sec: int = DEFAULT_ALL_FAILED_BACKOFF_SEC,
         internet_checker: Callable[[], bool] = has_internet,
+        interface: str = "wlan0",
         nmcli_runner: Callable[..., Any] = run_nmcli,
         sleep_fn: Callable[[float], None] = time.sleep,
         clock_fn: Callable[[], float] = time.time,
@@ -309,6 +373,10 @@ class WifiWatchdog:
         self.all_failed_backoff_sec = max(15, int(all_failed_backoff_sec))
 
         self.internet_checker = internet_checker
+        self.interface = interface
+        self.ap = None
+        self.last_checks = {}
+        self.deferred = False
         self.nmcli_runner = nmcli_runner
         self.sleep_fn = sleep_fn
         self.clock_fn = clock_fn
@@ -330,17 +398,43 @@ class WifiWatchdog:
             logger.warning("nmcli connection up failed for %s: %s", uuid, exc)
             return False
 
-    def _verify_internet_after_switch(self) -> bool:
-        self.sleep_fn(self.verify_delay_sec)
-        if self.internet_checker():
+    def _can_switch(self):
+        if not is_manual_switch_active(self.manual_switch_file, now_ts=self.clock_fn()) and robot_idle() is True:
             return True
-        self.sleep_fn(2)
-        return self.internet_checker()
+        self.deferred = True
+        write_watchdog_status("deferred", "Chờ robot dừng và kết thúc đổi mạng thủ công.",
+                              status_file=self.status_file, **self.last_checks)
+        return False
+
+    def _measure(self):
+        before = read_bssid(self.interface)
+        checks = {"internet": self.internet_checker(), **service_checks()}
+        after = read_bssid(self.interface)
+        if before != after:
+            return None
+        return {"bssid": after, **checks}
+
+    def _verify_after_switch(self, uuid):
+        for delay in (self.verify_delay_sec, 2):
+            self.sleep_fn(delay)
+            if is_manual_switch_active(self.manual_switch_file, now_ts=self.clock_fn()):
+                return None
+            checks = self._measure()
+            if checks:
+                self.last_checks = checks
+                if (checks["bssid"] and checks["internet"] and services_ready(checks)
+                        and any(p["active"] and p["uuid"] == uuid for p in list_saved_wifi_profiles(self.nmcli_runner))
+                        and read_bssid(self.interface) == checks["bssid"]):
+                    return checks
+        return None
 
     def attempt_failover(self) -> bool:
+        self.deferred = False
         now_ts = self.clock_fn()
         wifi_iface, dev_state, active_conn = get_wifi_device_state(self.nmcli_runner)
         saved_profiles = list_saved_wifi_profiles(self.nmcli_runner)
+        if not self._can_switch():
+            return False
         nearby_ssids = scan_nearby_ssids(self.nmcli_runner)
 
         active_profile = next((p for p in saved_profiles if p["active"]), None)
@@ -385,6 +479,7 @@ class WifiWatchdog:
                 status_file=self.status_file,
                 active_ssid=orig_ssid,
                 nearby_count=len(nearby_ssids),
+                **self.last_checks,
             )
             return False
 
@@ -398,10 +493,6 @@ class WifiWatchdog:
 
         moved_away = False
         for cand in candidates:
-            if is_manual_switch_active(self.manual_switch_file, now_ts=self.clock_fn()):
-                logger.info("Manual Wi-Fi switch detected during failover; aborting watchdog failover.")
-                return False
-
             logger.info(
                 "Trying failover to '%s' (SSID='%s', priority=%d, signal=%d%%)...",
                 cand["name"],
@@ -415,11 +506,15 @@ class WifiWatchdog:
                 status_file=self.status_file,
                 from_ssid=orig_ssid,
                 to_ssid=cand["ssid"],
+                bssid=read_bssid(self.interface),
             )
 
+            if not self._can_switch():
+                return False
             connected = self._activate_profile(cand["uuid"], wifi_iface)
             moved_away = True
-            if connected and self._verify_internet_after_switch():
+            checks = self._verify_after_switch(cand["uuid"]) if connected else None
+            if checks:
                 if orig_ssid:
                     self.cooldowns[orig_ssid] = self.clock_fn() + self.cooldown_sec
                 self.consecutive_failures = 0
@@ -434,21 +529,24 @@ class WifiWatchdog:
                     status_file=self.status_file,
                     from_ssid=orig_ssid,
                     to_ssid=cand["ssid"],
+                    **checks,
                 )
                 return True
 
-            logger.warning("Candidate '%s' did not restore Internet; cooling down for %ds.", cand["ssid"], self.cooldown_sec)
+            logger.warning("Candidate '%s' failed connectivity checks; cooling down for %ds.", cand["ssid"], self.cooldown_sec)
             self.cooldowns[cand["ssid"]] = self.clock_fn() + self.cooldown_sec
 
-        # None of the alternatives had Internet — restore original profile so Pi 5 stays on primary network.
+        # A positive WAN probe alone does not establish that the robot can communicate.
         if moved_away and orig_uuid and orig_ssid and orig_ssid in nearby_ssids:
-            logger.warning("All failover candidates lacked Internet; restoring original profile '%s'.", orig_ssid)
+            if not self._can_switch():
+                return False
+            logger.warning("Restoring original profile '%s'.", orig_ssid)
             self._activate_profile(orig_uuid, wifi_iface)
 
         self.next_failover_allowed_at = self.clock_fn() + self.all_failed_backoff_sec
         write_watchdog_status(
             "all_failed",
-            "Các Wi-Fi đã lưu gần đây đều không có Internet; sẽ thử lại sau.",
+            "Chưa xác minh được kết nối trên mạng dự phòng. Sẽ thử lại sau.",
             status_file=self.status_file,
             active_ssid=orig_ssid,
         )
@@ -461,19 +559,31 @@ class WifiWatchdog:
             self.consecutive_failures = 0
             return "paused_manual_switch"
 
-        if self.internet_checker():
+        checks = self._measure()
+        if checks is None:
+            self.consecutive_failures = 0
+            self.last_checks = {}
+            return "ap_changed"
+        self.last_checks = checks
+        if self.ap != checks["bssid"]:
+            self.ap = checks["bssid"]
+            self.consecutive_failures = 0
+        if checks["internet"]:
             if self.consecutive_failures > 0:
                 logger.info("Internet recovered after %d failed check(s).", self.consecutive_failures)
             self.consecutive_failures = 0
             wifi_iface, _, active_conn = get_wifi_device_state(self.nmcli_runner)
+            state = "online" if services_ready(checks) else "service_degraded"
             write_watchdog_status(
-                "online",
-                "Kết nối Internet bình thường.",
+                state,
+                "Có Internet." if state == "online" else "Có Internet, cần kiểm tra backend hoặc MQTT.",
                 status_file=self.status_file,
                 interface=wifi_iface,
                 active_connection=active_conn,
+                **checks,
             )
-            return "online"
+            # A backend outage alone is not a reason to cycle saved networks.
+            return state
 
         self.consecutive_failures += 1
         logger.warning(
@@ -487,6 +597,7 @@ class WifiWatchdog:
             status_file=self.status_file,
             consecutive_failures=self.consecutive_failures,
             fail_threshold=self.fail_threshold,
+            **checks,
         )
 
         if self.consecutive_failures < self.fail_threshold:
@@ -496,6 +607,8 @@ class WifiWatchdog:
             return "backoff"
 
         switched = self.attempt_failover()
+        if self.deferred:
+            return "deferred"
         return "switched" if switched else "failover_failed"
 
 
@@ -530,6 +643,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     signal.signal(signal.SIGINT, _handle_stop)
 
     watchdog = WifiWatchdog(
+        interface=args.interface,
         interval_sec=args.interval,
         fail_threshold=args.fail_threshold,
         connect_wait_sec=args.connect_wait,

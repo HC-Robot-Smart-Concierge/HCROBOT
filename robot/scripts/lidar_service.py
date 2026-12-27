@@ -59,6 +59,7 @@ if ROBOT_DIR not in sys.path:
 from scripts.pi_battery_estimator import PiBatteryEstimator  # noqa: E402
 from scripts.pi_power_monitor import PiPowerMonitor  # noqa: E402
 from scripts.pi_network_status import BandwidthLimit, NetworkStatus  # noqa: E402
+from scripts.wifi_heatmap import PoseSampler, WifiHeatmap  # noqa: E402
 from scripts.wifi_watchdog import split_terse  # noqa: E402
 from scripts.zone_geometry import polygon_geometry  # noqa: E402
 from scripts.nav_planner import PlanGrid, plan_path, point_in_zone, zones_of_type  # noqa: E402
@@ -3022,6 +3023,7 @@ def _read_pi_wifi_status() -> Dict[str, Any]:
 
 
 network_status = NetworkStatus()
+wifi_heatmap = WifiHeatmap()
 bandwidth_limited = BandwidthLimit()
 
 
@@ -3034,12 +3036,22 @@ async def roaming_ready():
              and getattr(bridge, "_owner", "unknown") is None
              and not (slam_core.is_exploring or slam_core.is_navigating or slam_core.is_workflow_running)
              and not (slam_core._motion_thread and slam_core._motion_thread.is_alive()))
-    return {"ready": bool(ready)}
+    return {"ready": bool(ready), "mqtt": getattr(bridge, "connected", None)}
 
 
 @app.get("/api/v1/system/network_status")
 def get_pi_network_status():
-    return network_status.snapshot(_read_pi_wifi_status)
+    status = network_status.snapshot(_read_pi_wifi_status)
+    bridge = getattr(slam_core, "mqtt_bridge", None)
+    if bridge and not status["switching"]:
+        return {**status, "pi_mqtt": getattr(bridge, "connected", None)}
+    return status
+
+
+@app.get("/api/v1/system/wifi_heatmap")
+def get_wifi_heatmap(map_id: str, version: Optional[str] = None, ssid: Optional[str] = None):
+    robot = getattr(getattr(slam_core, "mqtt_bridge", None), "robot_id", None)
+    return wifi_heatmap.survey(robot, map_id, version, ssid)
 
 
 @app.get("/api/v1/system/hardware_status")
@@ -3765,6 +3777,7 @@ async def map_ws_endpoint(websocket: WebSocket):
     await websocket.accept()
     logger.info("🔌 Web Admin LiDAR Canvas đã kết nối WebSocket")
     ros2_consumer = websocket.query_params.get("consumer", "").lower() == "ros2"
+    sampler = receiver = None
     summary = websocket.query_params.get("consumer") == "admin-summary"
     ws_cycle = 0
     last_ros2_scan_id = None
@@ -3776,6 +3789,12 @@ async def map_ws_endpoint(websocket: WebSocket):
             slam_core.start_scanning()
 
     if ros2_consumer:
+        bridge = getattr(slam_core, "mqtt_bridge", None)
+        robot = getattr(bridge, "robot_id", None)
+        if robot and websocket.query_params.get("wifi_pose") == "1" and not websocket.headers.get("origin"):
+            local_bridge = websocket.client and websocket.client.host in ("127.0.0.1", "::1")
+            sampler = PoseSampler(wifi_heatmap, robot)
+            receiver = asyncio.create_task(sampler.receive(websocket))
         # SLAM Toolbox dang nhan scan: tat SLAM noi bo (che do auto) de Pi chi doc LiDAR.
         with slam_core._lock:
             slam_core.external_slam_consumers += 1
@@ -3791,7 +3810,8 @@ async def map_ws_endpoint(websocket: WebSocket):
                 percent = pi_battery_estimator.snapshot()["percent"]
                 await websocket.send_json({"battery": None if percent is None else round(percent),
                                            "hardware_info": {"port": slam_core.port}})
-                await asyncio.sleep(4 if bandwidth_limited() else 1)
+                eco = getattr(getattr(slam_core, "mqtt_bridge", None), "eco", None)
+                await asyncio.sleep(4 if bandwidth_limited() or (eco and eco.active) else 1)
                 continue
             scans = slam_core.get_latest_scans()
 
@@ -3839,6 +3859,14 @@ async def map_ws_endpoint(websocket: WebSocket):
                 if frame_text is not None:
                     await websocket.send_text(frame_text)
                     last_ros2_send_at = now_mono
+                if sampler and not receiver.done():
+                    # When both bridges are present, only the selected controller can supply a pose.
+                    if getattr(bridge, "controller", None) == ("pi" if local_bridge else "wsl"):
+                        probe = sampler.probe(now_mono)
+                        if probe:
+                            await websocket.send_json(probe)
+                    else:
+                        sampler.issued = None
                 await asyncio.sleep(0.04)
                 continue
 
@@ -3923,6 +3951,9 @@ async def map_ws_endpoint(websocket: WebSocket):
         logger.info("🔌 Web Admin LiDAR Canvas ngắt kết nối WebSocket")
     finally:
         if ros2_consumer:
+            if receiver:
+                receiver.cancel()
+                await asyncio.gather(receiver, return_exceptions=True)
             with slam_core._lock:
                 slam_core.external_slam_consumers = max(0, slam_core.external_slam_consumers - 1)
             logger.info(

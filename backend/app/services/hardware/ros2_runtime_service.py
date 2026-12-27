@@ -708,7 +708,9 @@ class Ros2RuntimeService:
                 active_map = self._last_map = PurePosixPath(active_yaml).stem
             elif refresh_map:
                 active_map = None
-        if rosbridge_online and foxglove_online:
+        # An active ROS mode can keep running while the visualization bridge
+        # reconnects. Vehicle readiness is checked separately by the worker.
+        if rosbridge_online and (foxglove_online or mode != "OFFLINE"):
             status = "ONLINE"
         elif rosbridge_online or foxglove_online:
             status = "STARTING"

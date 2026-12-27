@@ -113,7 +113,9 @@ import PhysicalMapTelemetryTracePanel from './PhysicalMapTelemetryTracePanel';
 import HardwareFaultAlertModal, { HardwareFaultBadge } from '../../../components/admin/HardwareFaultAlertModal';
 import { useHardwareFaultMonitor } from './useHardwareFaultMonitor';
 import { useRobotConnection } from './useRobotConnection';
+import { drawWifiHeatmap, useWifiHeatmap, WifiCellReadout } from './WifiHeatmap';
 import { ConnectionDetails, ConnectionNotice } from './RobotConnection';
+import { EcoPanel } from './RobotEco';
 import { recordAdminError } from '../../../services/adminErrorLogger';
 import { useCurrentWorkflows, workflowIsRunning } from './workflow/WorkflowCurrentStatus';
 import { routePoint, routeIsClosed, routePointRole, pickRoutePoints, removeRoutePoint, relocateRoutePoint, SELECTED_MAP_STORAGE_KEY } from '../../../utils/physicalMapRoute';
@@ -654,7 +656,10 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
   }, [mapConfig.mapId]);
   const [loadedMapImage, setLoadedMapImage] = useState(null);
   const [mapImageError, setMapImageError] = useState('');
-  const [networkOpen, setNetworkOpen] = useState(false);
+  const [utilityPanel, setUtilityPanel] = useState(null);
+  const networkOpen = utilityPanel === 'network';
+  const ecoOpen = utilityPanel === 'eco';
+  const ecoTrigger = useRef(null);
   const networkTrigger = useRef(null);
   const networkTarget = selectedRobot?.ip_address || (selectedRobotId === 'RC-001' ? PI5_IP : null);
   const hardwareMonitor = useHardwareFaultMonitor({
@@ -670,6 +675,12 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
   const connection = useRobotConnection({
     hardware: hardwareMonitor.hardware, pi5Ip: networkTarget, robotId: selectedRobotId,
     piNav, checking: piMission.checking, rosConnected: isRosConnected,
+  });
+  const heatmapTarget = connectionMode === 'pi5' ? networkTarget : null;
+  const [hoveredWifi, setHoveredWifi] = useState(null);
+  const heatmap = useWifiHeatmap({
+    target: heatmapTarget, robot: selectedRobotId, map: mapConfig.mapId, limited: connection.limited || connection.eco?.active,
+    version: piNav && piMission.map_id === mapConfig.mapId ? piMission.map_version : undefined,
   });
   const mapImage = loadedMapImage?.mapId === mapConfig.mapId ? loadedMapImage.image : null;
   const mapPixels = useMemo(() => mapImage?.getContext?.('2d')?.getImageData(0, 0, mapImage.width, mapImage.height), [mapImage]);
@@ -1431,6 +1442,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
       transformCanvasToWorld(canvasX, canvasY, canvasWidth, canvasHeight, viewConfig),
     [viewConfig]
   );
+  useEffect(() => { setHoveredWifi(null); }, [viewConfig, heatmap.data]);
 
   // ==========================================
   // QUAN LY ENDPOINTS (WAYPOINTS)
@@ -1971,6 +1983,8 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
       }
       if (showGrid) drawMapGrid(ctx, frame, rotationRadians);
     }
+
+    drawWifiHeatmap(ctx, heatmap.data, frame, mapConfig);
 
     // 3b. Lop costmap Nav2 (che do ROS 2): do = vat can/vung cam, cam = vung noi an toan
     const costmap = costmapRef.current;
@@ -2527,6 +2541,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     selectedRobotId,
     displayMapImage,
     mapSchematic,
+    heatmap.data,
     hideUnknown,
     hideRasterUnknown,
     showGrid,
@@ -2912,6 +2927,10 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     const point = mapPointerPosition(e, canvas, rotationRadians);
     if (!point) return;
     const { x: canvasX, y: canvasY } = point;
+    if (heatmap.cellAt) {
+      setHoveredWifi(dragState || isPickingRoute || zoneDrawType || isPoseSetMode || isAddEndpointMode
+        ? null : heatmap.cellAt(canvasToWorld(canvasX, canvasY, canvas.width, canvas.height)));
+    }
 
     if (!dragState && isPickingRoute && draftRoute?.map_id === mapConfig.mapId) {
       const target = routeInsertBefore === null ? routeCanvasTarget(draftRoute.points, point, canvas) : null;
@@ -3281,7 +3300,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
 
   // Every endpoint uses map-frame localization and Nav2's live obstacle costmap.
   // Tra ve true neu da gui goal toi Nav2.
-  const handlePiRoute = async (saved, repeatCount) => {
+  const handlePiRoute = async (saved, repeatCount, resumeFrom) => {
     const current = goalContextRef.current;
     if (!current.piNav || current.mapConfig.mapId !== mapConfig.mapId || current.selectedRobotId !== selectedRobotId) {
       throw new Error('Robot hoặc bản đồ đã thay đổi. Hãy chọn lại tuyến.');
@@ -3294,7 +3313,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     try {
       await sendRobotMission({
         robot_id: selectedRobotId, map_id: mapConfig.mapId, route_id: saved.id,
-        route: saved.execution_config.route, repeat_count: repeatCount,
+        route: saved.execution_config.route, repeat_count: repeatCount, resume_from: resumeFrom,
       });
       if (endpointRequestRef.current === request) setNavStatus(`Pi đã nhận tuyến “${saved.name}”.`);
     } catch (error) {
@@ -3612,8 +3631,15 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
       <div className="relative flex-1 min-h-0 flex overflow-hidden">
         {networkOpen && (
           <PhysicalMapPopup title={vi ? 'Kết nối robot' : 'Robot connection'} subtitle={selectedRobotId}
-            className="pm-net-popup" zIndex={48} openerRef={networkTrigger} onClose={() => setNetworkOpen(false)}>
+            className="pm-net-popup" zIndex={48} openerRef={networkTrigger} onClose={() => setUtilityPanel(null)}>
             <ConnectionDetails connection={connection} vi={vi} />
+          </PhysicalMapPopup>
+        )}
+        {ecoOpen && (
+          <PhysicalMapPopup title={vi ? 'Chế độ tiết kiệm' : 'Eco mode'} subtitle={selectedRobotId}
+            className="pm-eco-popup" zIndex={48} openerRef={ecoTrigger} onClose={() => setUtilityPanel(null)}>
+            <EcoPanel key={selectedRobotId} vi={vi} robotId={selectedRobotId} eco={connection.eco}
+              refresh={hardwareMonitor.refreshNow} />
           </PhysicalMapPopup>
         )}
         {(workflowOpen || routeDraft || routeBinding?.workflowId) && (
@@ -3632,6 +3658,8 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
               piEndpointOnly={piNav && piMission.endpoint_only}
               piLock={piMission.routeLock || endpointNavigationLock || (!mapPixels ? 'Chờ tải bản đồ.' : '')}
               piStatus={piNav ? piMission.label : ''}
+              interruptedPi={piNav && piMission.state === 'INTERRUPTED' && piMission.route_recovery ? piMission : null}
+              mapIssue={hasUnsavedMapZones ? 'Hãy lưu vùng an toàn trước khi chạy.' : ''}
               onPiStop={piNav ? handleStop : undefined}
               robotId={selectedRobotId}
               unsavedEndpoints={hasUnsavedEndpoints}
@@ -3639,7 +3667,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
               lockMessage={routeLockMessage}
               onRunStarted={refreshCurrentWorkflows}
               currentRunStatus={runDetailStatus}
-              key={mapConfig.mapId}
+              key={JSON.stringify([mapConfig.mapId, selectedRobotId, piNav])}
               mapId={mapConfig.mapId} endpoints={endpoints} draft={routeDraft}
               onDraftChange={setRouteDraft} validatePoint={validateRoutePoint} validateLeg={validateRouteLeg}
               routeIssue={routeIssue}
@@ -3666,10 +3694,12 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
           <PhysicalMapToolbar
             vi={vi} name={mapConfig.name || mapConfig.mapId} robotId={selectedRobotId}
             connection={connection} networkOpen={networkOpen} networkTrigger={networkTrigger}
-            onNetwork={() => setNetworkOpen((value) => !value)}
+            onNetwork={() => setUtilityPanel(networkOpen ? null : 'network')}
+            ecoOpen={ecoOpen} ecoTrigger={ecoTrigger} onEco={() => setUtilityPanel(ecoOpen ? null : 'eco')}
             status={poseStatus} piNav={piNav}
             speed={isRosConnected && Date.now() - speedAtRef.current <= 1500 ? speedEmaRef.current : null}
             heading={hasRobotPose ? robotPose.yaw : null} showLegend={Boolean(mapSchematic)}
+            heatmap={heatmapTarget ? heatmap : null}
             workflowOpen={workflowOpen} onWorkflow={() => isPickingRoute ? finishPicking() : handlePanelRail('ROUTES')}
             onSystem={() => openPanelSection('SYSTEM')} onFocusRobot={hasRobotPose || hasEscortPose ? focusRobot : null}
             navigating={isNavigating} onStop={handleStop}
@@ -3734,6 +3764,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
               onPointerUp={handleCanvasMouseUp}
               onPointerCancel={handleCanvasPointerCancel}
               onPointerLeave={() => {
+                setHoveredWifi(null);
                 setHoveredEndpointId(null);
                 setZoneEdgeHover(null);
                 setZoneCursor(null);
@@ -3763,6 +3794,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
                       : ''
                 }`}
             />
+            <WifiCellReadout vi={vi} survey={heatmap.data} cell={hoveredWifi} />
             {/* Zoom map: lan chuot = zoom quanh con tro; keo vung trong / chuot phai = di chuyen map */}
             <div
               role="group"

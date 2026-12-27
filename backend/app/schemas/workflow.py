@@ -294,6 +294,8 @@ class GuestScenarioCopy(BaseModel):
 
 
 class WorkflowExecuteRequest(BaseModel):
+    review_revision: Optional[str] = Field(default=None, pattern=r"^[a-f0-9]{64}$")
+    resume_from: Optional[str] = Field(default=None, pattern=r"^RUN-[a-f0-9]{16,32}$")
     robot_id: Optional[str] = Field(
         default=None,
         min_length=1,

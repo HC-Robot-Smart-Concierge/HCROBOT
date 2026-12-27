@@ -20,6 +20,26 @@ Nếu đang chạy thủ công, dừng rồi mở lại bằng đúng lệnh và
 
 Nếu dùng USB, chạy `bash robot/scripts/deploy_wifi.sh --package` trên laptop, chép `output/hc-pi-wifi-upgrade.tar.gz` sang Pi, giải nén trong thư mục trống rồi chạy `bash install.sh --smart-roaming` bằng tài khoản sở hữu thư mục robot. Với thư mục cài đặt khác, dùng `HCROBOT_DIR=/duong/dan/robot bash install.sh --smart-roaming`. Nạp lại tiến trình robot như trên.
 
+## Đo kết nối từ Pi
+
+Đặt địa chỉ gốc của backend mà Pi truy cập được trong `/etc/hcrobot/wifi.env` trên Pi. Ví dụ, nếu backend đang chạy trên máy lab ở cổng 8000, thay `backend.lab` bằng tên máy hoặc IP thực tế.
+
+```ini
+HCROBOT_BACKEND_URL=http://backend.lab:8000
+```
+
+Sau khi sửa tệp, khởi động lại `hcrobot-wifi-watchdog.service` khi xe đã đỗ. Pi gọi `/health` tại địa chỉ trên và kiểm tra phản hồi JSON. Khi bỏ trống địa chỉ, Admin báo chưa có dữ liệu ở dòng **Pi → Backend**. Dòng **Pi → MQTT** theo dõi phiên MQTT của robot, có thể là broker cục bộ. Dòng **MQTT** phản ánh trạng thái robot do backend nhận được. Nếu chỉ mất dịch vụ trong khi Internet còn hoạt động, watchdog báo lỗi để tránh liên tục đổi mạng khi máy chủ đang ngừng hoạt động.
+
+## Bản đồ sóng Wi-Fi
+
+Gói Wi-Fi cập nhật phần đo và lưu trên Pi. Trình dẫn đường cũng cần bản mới của `robot/ros2_configs/lidar_ws_to_ros2.py`. Với WSL, khởi động lại phiên Nav2 từ mã mới. Với Nav2 cục bộ trên Pi, đóng gói lại đúng bản đồ và chế độ đang dùng theo [hướng dẫn Pi Navigation](../docs/guides/pi-navigation.md). Gói Nav2 có kiểm tra checksum, nên cần cập nhật cả gói. Chỉ chạy một bộ điều khiển xe tại một thời điểm.
+
+1. Mở **Bản đồ & Khu vực → Chú thích → Bản đồ sóng Wi-Fi** trong chế độ xe thật. Bật định vị trên đúng bản đồ và kiểm tra vị trí xe.
+2. Cho xe đi qua các vị trí cần đo. Pi tự thu mẫu kể cả khi đóng Admin. Nếu đã bật Nav2 cục bộ, Pi tiếp tục đo khi laptop mất kết nối. Với WSL, khi mất luồng tọa độ, Pi tạm ngừng ghi tới khi có định vị mới.
+3. Chọn tên mạng để xem RSSI trung bình theo ô 0,5 m. Xanh đậm từ −60 dBm, xanh nhạt từ −70 tới dưới −60, cam trên −76 tới dưới −70, đỏ từ −76 trở xuống. Lớp tím **Mất Wi-Fi · mọi mạng** chỉ ghi các lần `iw` xác nhận đã ngắt kết nối. Vùng chưa có số đo để trống. Tín hiệu mạnh vẫn có thể đi kèm lỗi Internet, backend hoặc MQTT.
+
+Pi yêu cầu tọa độ mỗi 2 giây, bỏ qua trạng thái định vị quá 0,75 giây và bỏ mẫu nếu tổng thời gian hỏi và đo quá 1 giây. Khi xe ở nguyên một ô, cùng mạng, ghi tối đa một mẫu mỗi 30 giây. Dữ liệu lưu trong `~/.local/state/hcrobot/wifi-heatmap.sqlite3` của tài khoản chạy LiDAR, tách theo robot, tên bản đồ, phiên bản khi Nav2 cung cấp và SSID. Với WSL, dùng tên mới nếu thay đổi hệ tọa độ bản đồ. Pi giữ dữ liệu theo ngày khoảng 30 ngày, giới hạn 24.000 bản ghi tổng hợp. Admin hiển thị tối đa 4.096 ô gần nhất mỗi lần tải, cập nhật sau 10 giây hoặc 30 giây khi giảm tải.
+
 ## Kiểm tra trên Pi
 
 ```bash
@@ -33,11 +53,11 @@ Trong Admin, mở **Bản đồ & Khu vực → Kết nối robot** hoặc **Th�
 
 ## Cách hoạt động
 
-- Pi lấy mẫu khoảng 2 giây một lần. Dịch vụ cũ vẫn kiểm tra Internet và đổi sang mạng đã lưu khi mất Internet. Smart Roaming xử lý các điểm phát khác nhau trong cùng mạng.
+- Pi lấy mẫu khoảng 2 giây một lần. Sau ba lần kiểm tra mất Internet, watchdog chỉ thử Wi-Fi dự phòng khi xác minh được xe đang dừng và Admin không đổi mạng thủ công. Pi kiểm tra lại trước khi quét, chuyển hồ sơ và quay về mạng cũ. Smart Roaming xử lý các điểm phát khác nhau trong cùng mạng.
 - Với sóng từ −76 dBm trở xuống liên tục ít nhất 8 giây, Pi chỉ chủ động quét khi xác minh được trạng thái dừng. Điểm mới cần mạnh hơn ít nhất 12 dB, cùng SSID và kiểu bảo mật. Pi dùng lại hồ sơ NetworkManager hiện tại và bỏ qua hồ sơ đã khóa BSSID. Tài liệu [nmcli của NetworkManager](https://networkmanager.pages.freedesktop.org/NetworkManager/NetworkManager/nmcli.html) mô tả tham số `ap` dùng cho lần kích hoạt này.
-- Kiểm tra lại khi vừa quét xong, hoãn nếu robot di chuyển hoặc Admin đang đổi mạng. Sau khi đổi, kiểm tra BSSID, sóng và Internet. Nếu không đạt, Pi thử quay về điểm cũ khi có thể. Hai lần quét chủ động cách nhau ít nhất 30 giây, nghỉ 90 giây sau một lần thử chuyển. NetworkManager vẫn có thể tự chuyển điểm phát độc lập.
+- Kiểm tra lại khi vừa quét xong, hoãn nếu robot di chuyển hoặc Admin đang đổi mạng. Sau khi đổi, kiểm tra BSSID, sóng, Internet, MQTT của Pi và backend khi đã cấu hình. Nếu không đạt, Pi thử quay về điểm cũ khi có thể. Hai lần quét chủ động cách nhau ít nhất 30 giây, nghỉ 90 giây sau một lần thử chuyển. NetworkManager vẫn có thể tự chuyển điểm phát độc lập.
 - Pi giảm tải sau hai mẫu xấu liên tiếp và phục hồi sau ba mẫu tốt. Ngoài RSSI, Pi xét độ trễ tới gateway từ 250 ms và mất gói từ 10% trên tối đa 10 mẫu khi đã có phản hồi. Chỉ hạ camera từ xa và tần suất dữ liệu Admin. Luồng cảm biến ROS 2 không dùng ngưỡng này.
-- Nếu màn hình không nhận phản hồi bắt đầu dẫn đường, nó tra lại trạng thái theo mã chuyến và không phát lại lệnh đi. Tải lại cùng tab có thể khôi phục chuyến khi mã còn hiệu lực (tối đa 15 phút). Khi chưa xác minh được lệnh dừng, kiểm tra trực tiếp và dùng nút dừng nếu cần. Không coi mất kết nối là xác nhận xe đã dừng.
+- Nếu màn hình không nhận phản hồi bắt đầu dẫn đường, nó tra lại trạng thái theo mã chuyến và không phát lại lệnh đi. Khi mất xác minh, cùng tab vẫn giữ chuyến, nút Dừng và khóa chuyến mới. Mã chuyến có hiệu lực tối đa 15 phút. Nếu mã hết hạn hoặc máy chủ mất bản ghi, nút Dừng có thể không gửi được lệnh. Nhân viên cần kiểm tra xe trực tiếp, dừng nhiệm vụ từ Admin nếu cần và xác nhận xe đã dừng trước khi đóng tab và mở phiên kiosk mới.
 
 ## Thử nghiệm tại trường
 

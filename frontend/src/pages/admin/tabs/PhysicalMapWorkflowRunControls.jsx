@@ -17,6 +17,7 @@ export function PhysicalMapWorkflowRunControls({
   initialTab = 'now',
   onActivate,
   onStart,
+  preflight,
   onSaveSchedule,
   onClearSchedule,
 }) {
@@ -120,9 +121,9 @@ export function PhysicalMapWorkflowRunControls({
           ? (vi ? 'Bật workflow trên màn hình' : 'Enable workflow on screen')
           : (vi ? 'Bật workflow trên xe thật' : 'Enable workflow on physical robot')}</button>
       </>}
-      <button type="button" disabled={busy || needsSave || Boolean(issue) || awaitingRoutes || !enabled} onClick={onStart}
+      {enabled && preflight ? preflight : <button type="button" disabled={busy || needsSave || Boolean(issue) || awaitingRoutes || !enabled} onClick={onStart}
         className="pm-cta flex w-full items-center justify-center gap-2 rounded-lg px-3 py-2.5 font-bold">
-        <Play size={15} fill="currentColor" />{vi ? 'Bắt đầu workflow' : 'Start workflow'}</button>
+        <Play size={15} fill="currentColor" />{vi ? 'Bắt đầu workflow' : 'Start workflow'}</button>}
       <p className="pm-hint">{screenOnly
         ? (vi ? 'Chỉ chạy trên màn hình. Xe đứng yên.' : 'Screen only. The vehicle stays still.')
         : (vi ? 'Xe cần bật tự hành đúng bản đồ, đã định vị và có tín hiệu cảm biến bánh xe ổn định.' : 'The robot needs navigation on this map, a verified pose and stable encoders.')}</p>

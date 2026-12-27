@@ -2,7 +2,7 @@
 import json
 import os
 import time
-from math import ceil, cos, hypot, sin
+from math import ceil, cos, hypot, isfinite, sin
 from pathlib import Path
 
 from action_msgs.msg import GoalStatus
@@ -23,17 +23,24 @@ class LocalNav2:
         self.localized = False
         self.pose = None
         self.loc_at = self.cost_at = 0.0
-        self.costmap = self.keepout = None
+        self.costmap = self.keepout = self.static_map = None
         self.client = ActionClient(node, NavigateToPose, "/navigate_to_pose")
         self.follow = None if endpoint_only else ActionClient(node, FollowPath, "/follow_path")
         node.create_subscription(String, "/localization/state", self.localization, qos)
         node.create_subscription(OccupancyGrid, "/global_costmap/costmap", self.cost, qos)
         node.create_subscription(OccupancyGrid, "/keepout_filter_mask", self.mask, qos)
+        if not endpoint_only:
+            from pi_route_avoidance import timings
+            self.delays = timings()
+            node.create_subscription(OccupancyGrid, "/map", self.static, qos)
 
     def localization(self, msg):
         data = json.loads(msg.data)
-        self.localized = data.get("map") == self.map_id and data.get("state") == "LOCALIZED"
-        self.pose = data.get("pose") if self.localized else None
+        self.localized = (data.get("map") == self.map_id and data.get("state") == "LOCALIZED"
+                          and data.get("motion_allowed") is True and not data.get("relocalizing"))
+        pose = data.get("pose")
+        self.pose = pose if (self.localized and isinstance(pose, list) and len(pose) == 3
+                             and all(type(v) in (int, float) and isfinite(v) for v in pose)) else None
         self.loc_at = time.monotonic()
 
     def cost(self, msg):
@@ -42,6 +49,9 @@ class LocalNav2:
 
     def mask(self, msg):
         self.keepout = msg
+
+    def static(self, msg):
+        self.static_map = msg
 
     @property
     def session(self):
@@ -62,6 +72,8 @@ class LocalNav2:
 
     def blocked(self, now):
         n = self.node
+        if (n.pi_status or {}).get("undervoltage_now") is True and now - n.pi_status_time <= 1.5:
+            return "undervoltage"
         age = (n.pi_status or {}).get("sonar_age")
         if not self.session or now - n.pi_status_time > 1.5 or age is None or not 0 <= age <= 0.4:
             return "safety_offline"
@@ -77,6 +89,11 @@ class LocalNav2:
             return "missing_zone_masks"
         if self.costmap is None or now - self.cost_at > 3:
             return "stale_costmap"
+        for grid in (self.static_map, self.keepout, self.costmap):
+            if grid is not None and (grid.header.frame_id.lstrip("/") != "map"
+                                     or not isfinite(grid.info.resolution) or grid.info.resolution <= 0
+                                     or len(grid.data) == 0 or len(grid.data) != grid.info.width * grid.info.height):
+                return "invalid_grid"
         return ""
 
     def target_blocked(self, target):
@@ -86,15 +103,31 @@ class LocalNav2:
         return ""
 
     def follow_ready(self):
-        return self.follow is not None and self.follow.server_is_ready()
+        return self.follow is not None and self.follow.server_is_ready() and self.static_map is not None
+
+    def new_route_guard(self, leg, final):
+        from pi_route_avoidance import RouteAvoidance
+        return RouteAvoidance(self, leg, final, self.delays)
+
+    def braked_since(self, now, since):
+        return (self.stationary(now) and self.node.mqtt_cmd.stop_ack_at >= since
+                and self.node.pi_motion[1] >= since)
+
+    @staticmethod
+    def collision_abort(response):
+        result = FollowPath.Result
+        return (response.status == GoalStatus.STATUS_ABORTED and
+                response.result.error_code in (result.NO_VALID_CONTROL, result.FAILED_TO_MAKE_PROGRESS,
+                                               result.PATIENCE_EXCEEDED))
 
     def route_blocked(self, points):
         if not self.follow_ready():
             return "follow_path_offline"
-        # Validate every vertex before interpolation, including both ends of each leg.
-        if any(self.target_blocked(point) for point in points):
+        # Reject permanent hazards up front. Live obstacles are handled on the
+        # affected leg, so a person several legs away doesn't reject the mission.
+        grids = (self.static_map, self.keepout)
+        if any(not free_cell(g, point["x"], point["y"]) for point in points for g in grids):
             return "unsafe_target"
-        grids = (self.costmap, self.keepout)
         spacing = min(grid.info.resolution for grid in grids) / 2
         for a, b in zip(points, points[1:]):
             dx, dy = b["x"] - a["x"], b["y"] - a["y"]
@@ -120,16 +153,14 @@ class LocalNav2:
         return self.client.send_goal_async(goal)
 
     def follow_leg(self, leg, *, final):
-        from drawn_route import densify
-        # Keep each action on one segment. Sending a complete closed loop can
-        # immediately satisfy Nav2's goal checker while still at the start.
-        targets = [dict(target_x=p["x"], target_y=p["y"]) for p in leg]
-        if final:
-            targets[-1]["target_yaw"] = leg[-1]["yaw"]
+        from pi_route_avoidance import leg_samples
+        return self.follow_samples(leg_samples(leg, final))
+
+    def follow_samples(self, samples):
         stamp = self.node.get_clock().now().to_msg()
         path = RosPath()
         path.header.frame_id, path.header.stamp = "map", stamp
-        path.poses = [self._pose(x, y, yaw, stamp) for x, y, yaw, _ in densify(targets)]
+        path.poses = [self._pose(x, y, yaw, stamp) for x, y, yaw, _ in samples]
         goal = FollowPath.Goal()
         goal.controller_id = "FollowDrawnPath"
         goal.path = path

@@ -21,8 +21,8 @@ NETWORK_DRIVERS = ("scripts/pi_network_status.py", "scripts/wifi_watchdog.py")
 DRIVERS = (
     "main.py", "mqtt_bridge.py", "motion_watchdog.py", "pi_mqtt.py",
     "obstacle_safety.py", "lidar_safety.py", "ultrasonic_serial.py", "motor_controller.py",
-    "scripts/lidar_service.py", "scripts/pi_battery_estimator.py", "scripts/pi_power_monitor.py",
-    *NETWORK_DRIVERS, "scripts/wifi_roaming.py", "setup_wifi_watchdog_service.sh",
+    "scripts/lidar_service.py", "scripts/pi_battery_estimator.py", "scripts/pi_power_monitor.py", "scripts/pi_eco.py",
+    *NETWORK_DRIVERS, "scripts/wifi_roaming.py", "scripts/wifi_heatmap.py", "setup_wifi_watchdog_service.sh",
     "scripts/ros_map_io.py", "scripts/zone_geometry.py", "scripts/nav_planner.py",
     "scripts/ros2_ws_frame.py", "scripts/camera_stream.py", "pi_wifi_radio.py",
 )
@@ -153,7 +153,7 @@ class Installation:
                 require(tree_fingerprint(dest / "files" / rel) == source, f"Copy mismatch: {path}")
             files[rel] = source
         state = {name: [unit_status(name, "is-enabled"), unit_status(name, "is-active")] for name in UNITS}
-        (dest / "snapshot.json").write_text(json.dumps({"version": 5, "files": files, "units": state}, indent=2))
+        (dest / "snapshot.json").write_text(json.dumps({"version": 6, "files": files, "units": state}, indent=2))
         print(f"Verified backup: {dest}", flush=True)
         return ident
 
@@ -165,8 +165,10 @@ class Installation:
                     and not folder.stat().st_mode & 0o077, "Insecure backup directory")
         record = json.loads((dest / "snapshot.json").read_text())
         version = record.get("version", 1)
-        require(version in (1, 2, 3, 4, 5), "Unsupported backup version")
+        require(version in (1, 2, 3, 4, 5, 6), "Unsupported backup version")
         paths = self.paths if version == 1 else [*self.paths, self.maps]
+        if version < 6:
+            paths = [p for p in paths if p != self.robot / "scripts/wifi_heatmap.py"]
         if version < 5:
             paths = [p for p in paths if p not in {self.robot / "scripts/wifi_roaming.py",
                                                    self.robot / "setup_wifi_watchdog_service.sh"}]

@@ -52,7 +52,8 @@ def _segment_cell_gap(a, b, col, row):
                *(segment_distance(*corner, a, b) for corner in corners))
 
 
-def validate_route_wall_clearance(points, map_yaml: Path, *, clearance_m: float = ROUTE_WALL_CLEARANCE_M) -> None:
+def validate_route_wall_clearance(points, map_yaml: Path, *, clearance_m: float = ROUTE_WALL_CLEARANCE_M,
+                                  check_legs: bool = True) -> None:
     meta = yaml.safe_load(map_yaml.read_text(encoding='utf-8'))
     width, height, _, pixels = parse_pgm_pixels(map_yaml.parent / meta['image'])
     resolution = float(meta['resolution'])
@@ -90,6 +91,8 @@ def validate_route_wall_clearance(points, map_yaml: Path, *, clearance_m: float 
                 if _point_cell_gap((x, y), gx, gy) < radius - 1e-9:
                     raise ValueError(f'Điểm {index} của tuyến quá sát tường hoặc vật cản (dưới {clearance_cm} cm).')
 
+    if not check_legs:
+        return  # Nav2 plans the path between independent MOVE targets.
     checked_legs = set()
     for index, (a, b) in enumerate(zip(coordinates, coordinates[1:]), 1):
         if a == b or (a, b) in checked_legs:
@@ -119,6 +122,14 @@ def validate_run_routes(steps, map_id: str, maps_dir: Path, zones, *, map_yaml: 
         params = step.get('params') or {}
         return (params.get('source_route_step_id') or params.get('source_route_id')) if step['type'] == 'MOVE' else None
 
+    if map_yaml and map_yaml.is_file():
+        destinations = [SimpleNamespace(x=s['params']['target_x'], y=s['params']['target_y']) for s in steps
+                        if s['type'] == 'MOVE' and not source(s)]
+        if destinations:
+            try:
+                validate_route_wall_clearance(destinations, map_yaml, check_legs=False)
+            except (OSError, KeyError, TypeError, yaml.YAMLError, IndexError) as exc:
+                raise ValueError(f'Chưa đọc được bản đồ “{map_id}” để kiểm tra điểm đến.') from exc
     for route, group in groupby(steps, key=source):
         if route is None:
             continue

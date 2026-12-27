@@ -143,7 +143,7 @@ def test_lidar_uses_mqtt_only_for_motion_and_brakes_locally():
     assert core.mqtt_bridge.brake_local.call_count == 2
 
 
-def test_mqtt_tcp_round_trip():
+def test_mqtt_tcp_round_trip(tmp_path, monkeypatch):
     """Optional broker test. No access to external brokers, GPIO, ROS or cameras."""
     import asyncio
     import socket
@@ -182,7 +182,11 @@ def test_mqtt_tcp_round_trip():
         safety.status.return_value = {"motion": "stop"}
         safety.command.side_effect = lambda cmd: setattr(safety, "motion", cmd)
         safety.stop.side_effect = lambda: setattr(safety, "motion", "stop")
-        pi = PiMQTTBridge(**cfg, safety=safety, hardware_provider=lambda: {}, pose_provider=lambda: {})
+        from scripts.pi_eco import EcoController
+        from scripts import lidar_service
+        monkeypatch.setattr(lidar_service.pi_power_monitor, "get", lambda: {"ext5v_v": 5.01})
+        eco = EcoController(tmp_path / "eco.json")
+        pi = PiMQTTBridge(**cfg, safety=safety, eco=eco, hardware_provider=lambda: {}, pose_provider=lambda: {})
         pi._watchdog.timeout = 0.5
         motions, persons, sensors = [], [], []
         ros.on_motion, ros.on_status = motions.append, sensors.append
@@ -201,6 +205,13 @@ def test_mqtt_tcp_round_trip():
             assert pi.start()
             await wait_until(lambda: backend.is_robot_online() and sensors and motions and camera._video_link)
             assert not camera.video_limited
+            for mode in ("eco", "normal"):
+                result = await asyncio.to_thread(backend.publish_system_command, "set_eco_mode",
+                                                 {"mode": mode}, wait_ack_sec=2)
+                assert result.get("acked") and result["ack"]["detail"] == "eco_mode:" + mode
+                await wait_until(lambda: camera.eco_active == (mode == "eco")
+                                 and (backend.get_latest_hardware() or {}).get("eco", {}).get("mode") == mode)
+            assert safety.motion == "stop"
             response = await asyncio.to_thread(backend.publish_motion_command, "forward", wait_ack_sec=2)
             assert response.get("acked") and response["ack"]["ok"], response
             assert backend.get_status()["last_ack_age_sec"] is not None
@@ -583,6 +594,63 @@ def route_message():
     msg["payload"].update(route_id="route-1", repeat_count=2, points=[
         dict(x=x, y=0.3, yaw=0.0) for x in (0.0, 0.7, 0.0)])
     return msg
+
+
+def test_resume_interrupted_pi_route_checks_identity_and_rejoins_last_confirmed_point(tmp_path):
+    from ros2_configs.pi_mission import PiMission
+    path = tmp_path / "recovery.db"
+    link = Mock(robot_id="sim", connected=True, nav_session=None)
+    nav = FakeNav(link)
+    runner = PiMission(path, link, nav, "map_main", "v1")
+    original = route_message()
+    runner.enqueue(original)
+    runner.tick()
+    for _ in range(4):
+        nav.accept_goal()
+        runner.tick()
+        nav.result.set_result("SUCCEEDED")
+        runner.tick()
+    assert runner.latest["progress"] == dict(lap=2, point_index=2)
+    runner.db.close()  # Power loss between the second and third points.
+    link.nav_session = None
+    nav = FakeNav(link)
+    nav.controller = "pi"
+    nav.stationary = Mock(return_value=True)
+    runner = PiMission(path, link, nav, "map_main", "v1")
+    runner.tick()
+    assert runner.latest["state"] == "INTERRUPTED"
+    nav.submit.assert_not_called()
+    resume = route_message()
+    resume["action"] = "resume_route"
+    resume["payload"].update(mission_id="b" * 32, resume_from=original["payload"]["mission_id"])
+    for change in ({"resume_from": "c" * 32}, {"route_id": "other"}, {"map_version": "v2"},
+                   {"session": "braked"}, {"repeat_count": 3}):
+        runner.enqueue({**resume, "payload": {**resume["payload"], **change}})
+        runner.tick()
+        nav.submit.assert_not_called()
+    nav.stationary.return_value = False
+    runner.enqueue(resume)
+    runner.tick()
+    nav.submit.assert_not_called()
+    nav.stationary.return_value = True
+    runner.enqueue(resume)
+    runner.tick()
+    assert nav.submit.call_args.args[0]["x"] == .7
+    runner.enqueue(resume)
+    runner.tick()
+    nav.submit.assert_called_once()
+    nav.accept_goal()
+    runner.tick()
+    nav.result.set_result("SUCCEEDED")
+    runner.tick()
+    assert runner.latest["progress"] == dict(lap=2, point_index=2)
+    assert nav.legs == [(.7, .0, True)]
+    nav.accept_goal()
+    runner.tick()
+    nav.result.set_result("SUCCEEDED")
+    runner.tick()
+    assert runner.latest["state"] == "SUCCEEDED"
+    runner.close()
 
 
 @pytest.mark.parametrize("event", ["stop", "sensor", "blocked", "timeout", "rejected", "server", "restart"])
@@ -1502,6 +1570,11 @@ def test_weak_wifi_mjpeg_reduces_remote_video_only():
     assert camera.stream_delay(False, time.monotonic()) == 0
     assert camera.get_frame_with_seq(remote=False) == (original, seq)
     assert camera.get_frame() == original and camera.get_raw_frame() is raw
+    camera.eco = SimpleNamespace(active=True)
+    eco, _ = camera.get_frame_with_seq()
+    assert cv2.imdecode(np.frombuffer(eco, np.uint8), 1).shape == (240, 320, 3)
+    assert camera.stream_fps == 5 and camera.get_frame_with_seq(remote=False) == (original, seq)
+    camera.eco.active = False
     camera._link_client.video_limited = False
     assert camera.get_frame_with_seq() == (original, seq)
     assert camera.stream_fps == 15 and camera.stream_quality == 78
@@ -1524,6 +1597,11 @@ def test_webrtc_changes_resolution_and_pacing_without_restarting():
             first = await track.recv()
             camera._link_client.video_limited = True
             weak = await track.recv()
+            camera.eco = SimpleNamespace(active=True)
+            eco = await track.recv()
+            assert (eco.width, eco.height) == (320, 240)
+            assert eco.pts - weak.pts >= 90000 // 5
+            camera.eco.active = False
             camera._link_client.video_limited = False
             recovered = await track.recv()
             assert first.width == recovered.width == 640 and weak.width == 424

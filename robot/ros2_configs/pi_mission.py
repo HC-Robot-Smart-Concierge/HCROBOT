@@ -49,6 +49,7 @@ class PiMission:
         row = self.db.execute("SELECT * FROM missions ORDER BY rowid DESC LIMIT 1").fetchone()
         self.latest = self._record(row) if row else {"state": "IDLE"}
         self.session = self.pending = self.result = None
+        self.guard = self.handle = self.cancel_future = None
         self.acks = []
         self.next_status = 0.0
         link.on_mission = self.enqueue
@@ -129,7 +130,7 @@ class PiMission:
             return self._map_command(msg, task, now)
         if self.endpoint_only and msg.get("action") != "navigate_endpoint":
             return self._ack(cmd, False, "endpoint_only")
-        if msg.get("action") not in ("navigate_endpoint", "follow_route"):
+        if msg.get("action") not in ("navigate_endpoint", "follow_route", "resume_route"):
             return
         if getattr(self.nav, "controller", None) == "wsl":
             return self._ack(cmd, False, "wsl_exclusive")
@@ -141,7 +142,8 @@ class PiMission:
             return self._ack(cmd, False, "invalid_id")
         if task.get("map_id") != self.map_id or task.get("map_version") != self.map_version:
             return self._ack(cmd, False, "map_mismatch")
-        route = msg["action"] == "follow_route"
+        resume = msg["action"] == "resume_route"
+        route = msg["action"] in ("follow_route", "resume_route")
         fields = ("route_id", "points", "repeat_count") if route else ("x", "y", "yaw")
         target = {k: task.get(k) for k in ("map_id", "map_version", *fields)}
         if not (_valid_route(target) if route else _valid_pose(target)):
@@ -158,12 +160,33 @@ class PiMission:
             return self._ack(cmd, old["state"] in ("RUNNING", "SUCCEEDED"), old["state"])
         if self.latest["state"] in ACTIVE:
             return self._ack(cmd, False, "busy")
+        if route and (resume or self.maps is not None) and (
+                not self.nav.stationary(now) or getattr(self.nav, "controller", None) != "pi"):
+            return self._ack(cmd, False, "busy")
+        progress = dict(lap=1, point_index=0) if route else None
+        if resume:
+            # Accept no client-supplied index. Only the newest local durable mission can be resumed.
+            old = self.latest.get("progress") or {}
+            index, lap = old.get("point_index"), old.get("lap")
+            if (self.latest["state"] != "INTERRUPTED" or not task.get("resume_from")
+                    or task["resume_from"] != self.latest.get("mission_id")
+                    or self.latest.get("target") != target
+                    or type(index) is not int or not 0 <= index < len(target["points"])
+                    or type(lap) is not int or not 1 <= lap <= target["repeat_count"]):
+                return self._ack(cmd, False, "checkpoint_changed")
+            # point_index is the destination of the unfinished leg. Re-enter via Nav2
+            # at its confirmed start, keeping the same anchor across another restart.
+            anchor = index if old.get("rejoining") else max(0, index - 1)
+            if anchor + 1 >= len(target["points"]):
+                return self._ack(cmd, False, "checkpoint_changed")
+            progress = dict(lap=lap, point_index=anchor, rejoining=True)
         reason = self.nav.blocked(now) or (self.nav.route_blocked(target["points"]) if route
                                            else self.nav.target_blocked(target))
+        if route and not reason:
+            reason = self.nav.target_blocked(target["points"][progress["point_index"]])
         session = task.get("session")
         if reason or not session or session != self.nav.session:
             return self._ack(cmd, False, reason or "stopped")
-        progress = dict(lap=1, point_index=0) if route else None
         with self.db:
             self.db.execute("INSERT INTO missions (id,target,state,detail,updated,progress) VALUES (?,?,?,?,?,?)",
                             (mid, json.dumps(target), "STARTING", "", time.time(), json.dumps(progress)))
@@ -173,14 +196,17 @@ class PiMission:
         self.next_status = 0.0
         self.started = now
         if route:
-            first, second = target["points"][:2]
+            start = progress["point_index"]
+            first, second = target["points"][start:start + 2]
             heading = math.atan2(second["y"] - first["y"], second["x"] - first["x"])
             self.pending = self.nav.submit({**first, "yaw": heading})
         else:
             self.pending = self.nav.submit(target)
 
     def _next_leg(self, now):
+        self._clear_leg()
         progress = self.latest["progress"]
+        progress.pop("rejoining", None)
         target = self.latest["target"]
         points = target["points"]
         index = progress["point_index"] + 1
@@ -200,11 +226,61 @@ class PiMission:
             return self._finish("FAILED", reason)
         self._set("RUNNING")
         self.started = now
-        self.pending = self.nav.follow_leg(leg, final=index == len(points) - 1)
+        final = index == len(points) - 1
+        if hasattr(self.nav, "new_route_guard"):
+            self.guard = self.nav.new_route_guard(leg, final)
+            if self.guard.obstructed(now):
+                # Already braked between legs. No new action to cancel.
+                self.guard.hold(now)
+                return
+        self.pending = self.nav.follow_leg(leg, final=final)
+
+    def _clear_leg(self):
+        if self.guard is not None:
+            self.guard.close()
+        self.guard = self.handle = self.cancel_future = None
+
+    def _hold_leg(self, now, *, cancel):
+        self.link.nav_session = None
+        self.nav.brake()
+        self.guard.hold(now)
+        self.next_status = 0.0
+        if cancel:
+            self.cancel_future = self.handle.cancel_goal_async()
+        else:
+            self.handle = self.result = None
+
+    def _wait_for_leg(self, now):
+        since = self.guard.wait_at
+        if self.cancel_future is not None:
+            if not self.cancel_future.done() or not self.result.done():
+                if now - since > 4:
+                    self._finish("FAILED", "cancel_timeout")
+                return
+            reply = self.cancel_future.result()
+            # A STOP from another source must never be treated as permission
+            # to move again. Only our own acknowledged cancellation can resume.
+            if (reply.return_code != 0 or not any(
+                    bytes(g.goal_id.uuid) == bytes(self.handle.goal_id.uuid) for g in reply.goals_canceling)
+                    or self.nav.outcome(self.result.result()) != "CANCELED"):
+                return self._finish("CANCELED", "stopped")
+            self.handle = self.result = self.cancel_future = None
+        if not self.nav.braked_since(now, since):
+            if now - since > 4:
+                self._finish("FAILED", "brake_unconfirmed")
+            return
+        phase = self.guard.phase
+        path = self.guard.poll(now)
+        if phase != self.guard.phase:
+            self.next_status = 0.0
+        if path is not None:
+            self.started = now
+            self.pending = self.nav.follow_samples(path)
 
     def _finish(self, state, detail):
         # Close the velocity gate BEFORE canceling the action, even if the server is gone.
         self.link.nav_session = None
+        self._clear_leg()
         try:
             self.nav.stop()
         except Exception as exc:
@@ -219,14 +295,21 @@ class PiMission:
         if self.session != self.nav.session:
             return self._finish("CANCELED", "stopped")
         reason = self.nav.blocked(now)
+        if reason == "undervoltage":
+            return self._finish("INTERRUPTED", reason)
         if reason or not self.link.connected:
             return self._finish("FAILED", reason or "local_control_offline")
         progress = self.latest["progress"]
         if progress:
-            if now - self.started > 120:
-                return self._finish("FAILED", "route_timeout")
             if progress["point_index"] and not self.nav.follow_ready():
                 return self._finish("FAILED", "follow_path_offline")
+            if self.guard is not None:
+                if self.nav.controller != "pi":
+                    return self._finish("CANCELED", "stopped")
+                if self.guard.wait_at is not None:
+                    return self._wait_for_leg(now)
+            if now - self.started > 120:
+                return self._finish("FAILED", "route_timeout")
         if self.pending is not None:
             if not self.pending.done():
                 if now - self.started > 4:
@@ -236,7 +319,10 @@ class PiMission:
             self.pending = None
             if not handle.accepted:
                 return self._finish("FAILED", "nav2_rejected")
+            self.handle = handle
             self.result = handle.get_result_async()
+            if self.guard is not None and not self.result.done() and self.guard.obstructed(now):
+                return self._hold_leg(now, cancel=True)
             if self.latest["state"] == "STARTING":
                 self._set("RUNNING")
             self.link.nav_session = self.session
@@ -244,10 +330,18 @@ class PiMission:
                 self._ack(cmd, True, "RUNNING")
             self.acks.clear()
         if self.result.done():
-            state = self.nav.outcome(self.result.result())
+            response = self.result.result()
+            state = self.nav.outcome(response)
+            if self.guard is not None and state == "FAILED" and self.nav.collision_abort(response):
+                return self._hold_leg(now, cancel=False)
             if state == "SUCCEEDED" and progress:
+                if (self.guard is not None and self.guard.detour_used
+                        and math.dist(self.nav.pose[:2], self.guard.samples[-1][:2]) > 0.30):
+                    return self._finish("FAILED", "leg_not_reached")
                 return self._next_leg(now)
             self._finish(state, state.lower())
+        elif self.guard is not None and self.guard.obstructed(now):
+            self._hold_leg(now, cancel=True)
 
     def tick(self):
         now = time.monotonic()
@@ -272,7 +366,9 @@ class PiMission:
             self.link.publish_event("mission/status", dict(
                 **self.latest, robot_id=self.link.robot_id, ts=time.time(), map_id=self.map_id,
                 map_version=self.map_version, session=self.nav.session, pose=self.nav.pose,
-                endpoint_only=self.endpoint_only, follow_path_ready=not self.endpoint_only and self.nav.follow_ready(),
+                endpoint_only=self.endpoint_only, route_recovery=not self.endpoint_only,
+                avoidance=self.guard.status(now) if self.guard is not None else None,
+                follow_path_ready=not self.endpoint_only and self.nav.follow_ready(),
                 map_sync=dict(versions=self.maps.versions, sync_session=self.sync_session,
                               controller=getattr(self.nav, "controller", None),
                               epoch=getattr(self.nav, "controller_epoch", None),

@@ -9,6 +9,18 @@ const sample = {
 const view = (changes) => piMissionView({ ...sample, ...changes }, true, 'map_main');
 
 describe('Pi route status', () => {
+  it('shows only live obstacle stages without unlocking a waiting mission', () => {
+    for (const [phase, label] of Object.entries({ observing: 'quan sát', checking: 'hai bên',
+      planning: 'tìm đường vòng', detouring: 'nhập lại tuyến', waiting: 'chờ hỗ trợ' })) {
+      const avoidance = { phase, elapsed_sec: 19 };
+      const status = view({ avoidance });
+      expect(status.label).toContain(label);
+      expect(status.label).toContain('Vòng 2/2 · Điểm 2/3');
+      expect(status.active).toBe(true);
+      expect(view({ avoidance, online: false }).label).not.toContain(label);
+      expect(view({ avoidance, state: 'CANCELED' }).label).not.toContain(label);
+    }
+  });
   it('shows the active target and one-based lap and point', () => {
     expect(view().label).toContain('Vòng 2/2 · Điểm 2/3');
     expect(view().route.point_index).toBe(1);

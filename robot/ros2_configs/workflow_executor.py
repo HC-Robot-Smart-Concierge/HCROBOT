@@ -866,6 +866,11 @@ class Executor(GuestHoldMixin, ObstacleDetourMixin, BatteryBranchMixin, Node):
     def run_route_laps(self, steps, end):
         """Drive a route stretch once, or again and again until stopped when it is endless."""
         start = self.index
+        # A resumed first pass may be a suffix. Later infinite laps must use the full route.
+        if steps[end - 1]['params'].get('route_forever'):
+            source = steps[start]['params'].get('source_route_step_id')
+            while source and start > 0 and (steps[start - 1].get('params') or {}).get('source_route_step_id') == source:
+                start -= 1
         self.run_route(steps, end)
         while steps[end - 1]['params'].get('route_forever'):
             self.index = end - 1
@@ -915,9 +920,24 @@ class Executor(GuestHoldMixin, ObstacleDetourMixin, BatteryBranchMixin, Node):
         self._wait_navigation_ready()
         config, steps = self.plan['config'], self.plan['steps']
         ids = {step['step_id']: i for i, step in enumerate(steps)}
-        self.emit('STARTED')
+        cursor = self.plan.get('resume') or {}
+        start = cursor.get('index', 0)
+        self.round = cursor.get('round', 0)
+        if (type(start) is not int or not 0 <= start < len(steps) or type(self.round) is not int
+                or self.round < 0 or (config['repeat_mode'] != 'CONTINUOUS' and self.round >= config['repeat_count'])):
+            raise RuntimeError('Mốc tiếp tục workflow không hợp lệ.')
+        self.index = start
+        if cursor:
+            if cursor.get('tracking') and ROUTE_MODE == 'drawn':
+                self.route_rejoining = True
+            self.emit('STARTED', resumed_from=cursor.get('run_id'))
+        else:
+            self.emit('STARTED')
+        if cursor.get('interval'):
+            self.run_guarded(lambda: self.wait(config['interval_seconds']))
         while config['repeat_mode'] == 'CONTINUOUS' or self.round < config['repeat_count']:
-            self.run_steps(steps, ids, 0)
+            self.run_steps(steps, ids, start)
+            start = 0
             self.round += 1
             self.emit('ROUND_COMPLETED')
             if config['repeat_mode'] == 'CONTINUOUS' or self.round < config['repeat_count']:
@@ -926,8 +946,11 @@ class Executor(GuestHoldMixin, ObstacleDetourMixin, BatteryBranchMixin, Node):
 
 
 def main():
-    request, control, events = map(Path, sys.argv[1:4])
+    resuming = sys.argv[1:2] == ['--resume']
+    request, control, events = map(Path, sys.argv[2:5] if resuming else sys.argv[1:4])
     plan = json.loads(request.read_text(encoding='utf-8'))
+    if resuming != bool(plan.get('resume')):
+        raise ValueError('Yêu cầu khôi phục không khớp với kế hoạch chạy.')
     rclpy.init()
     node = Executor(plan, control, events)
     try:

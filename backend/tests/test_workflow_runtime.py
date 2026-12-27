@@ -770,8 +770,164 @@ async def test_bad_physical_steps_are_rejected(patch):
         await physical_plan(wf, SimpleNamespace())
 
 
+@pytest.fixture
+def ready_vehicle(runtime, monkeypatch):
+    from app.services.hardware.mqtt_bridge import mqtt_bridge
+    maps = runtime.root / "robot/maps"
+    maps.mkdir(parents=True, exist_ok=True)
+    (maps / "room.yaml").write_text("image: room.pgm\nresolution: 1.0\norigin: [0,0,0]\n")
+    (maps / "room.pgm").write_bytes(b"P5\n5 5\n255\n" + b"\xff" * 25)
+    sensors = dict(ts=time.time(), safety=dict(motion="stop", controller="wsl"), emergency_stopped=False)
+    monkeypatch.setattr(runtime, "_probe_worker_map", lambda: "room")
+    monkeypatch.setattr(mqtt_bridge, "get_status", lambda **kw: dict(broker_connected=True, robot_online=True, robot_id="RC-001"))
+    monkeypatch.setattr(mqtt_bridge, "get_latest_sensors", lambda **kw: sensors)
+    monkeypatch.setattr(mqtt_bridge, "get_latest_hardware", lambda **kw: dict(battery={"percent": 75}, wifi={"signal_dbm": -81}))
+    monkeypatch.setattr(mqtt_bridge, "get_mission_status", lambda: dict(online=True, map_sync={"controller": "wsl"}))
+    return sensors
+
+
+def test_power_interrupt_requires_fresh_matching_alarm_and_stays_stopped(runtime, ready_vehicle):
+    item = dict(supervised_item(runtime), robot_id="RC-001")
+    ready_vehicle["safety"]["undervoltage_now"] = True
+    for robot, age in [("other", 0), ("RC-001", 60)]:
+        ready_vehicle.update(robot_id=robot, ts=time.time()-age)
+        runtime.refresh_control(item)
+        assert not item["cancel_requested"]
+    ready_vehicle["ts"] = time.time()
+    assert any(c["key"] == "power" and c["level"] == "block" for c in runtime.vehicle_checks("RC-001"))
+    runtime.refresh_control(item)
+    ready_vehicle["safety"]["undervoltage_now"] = False
+    runtime.refresh_control(item)
+    data = json.loads(item["control"].read_text(encoding="utf-8"))
+    assert data["cancel"] is True and "thiếu áp" in data["stop_reason"]
+
+
 @pytest.mark.asyncio
-async def test_api_reports_pending_instead_of_completed_and_exposes_cancel(runtime, monkeypatch):
+async def test_preflight_checks_move_cell_and_claim_revalidates_zones(runtime, ready_vehicle, monkeypatch):
+    spawn = Mock()
+    monkeypatch.setattr("app.services.workflow_runtime.subprocess.Popen", spawn)
+    async with runtime.sessions() as db:
+        repo = WorkflowRepository(db)
+        wf = await repo.get_by_id("patrol")
+        image = runtime.root / "robot/maps/room.pgm"
+        saved = image.read_bytes()
+        # The MOVE target (1, 2) must be in a measured free cell.
+        image.write_bytes(saved[:-25] + b"\xcd" * 25)
+        assert not (await runtime.preflight(wf, repo))["ready"]
+        image.write_bytes(saved)
+        queued = await runtime.enqueue(wf, repo, slot="patrol:queued")
+        db.add(Zone(id="new", map_id="room", type="KEEP_OUT", name="Door", x=1, y=2))
+        await db.commit()
+    await runtime.tick()
+    result = await runtime.get_run(queued["id"])
+    assert result["status"] == "FAILED" and "Door" in result["error"]
+    spawn.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_recover_database_checkpoint_after_worker_loss(runtime, ready_vehicle, monkeypatch):
+    async with runtime.sessions() as db:
+        repo = WorkflowRepository(db)
+        wf = await repo.get_by_id("patrol")
+        wf.steps = [*wf.steps, dict(type="WAIT", title="Đợi", step_id="b", params={"duration_sec": 14})]
+        await db.commit()
+        first = await runtime.enqueue(wf, repo, manual=True, local_only=True)
+        row = await db.get(WorkflowRun, first["id"])
+        row.status = "RUNNING"
+        await db.commit()
+    events = runtime.directory / (first["id"] + ".events.jsonl")
+    events.write_text('{"type":"STEP_STARTED","step_index":0}\n{"type":"STEP_COMPLETED","step_index":0}\n')
+    runtime.running[first["id"]] = dict(process=Mock(poll=lambda: 1), events=events,
+                                        control=runtime.directory / "control.json", offset=0, terminal=None)
+    await runtime.monitor(first["id"])
+    assert (await runtime.get_run(first["id"]))["status"] == "FAILED"
+    recovered = WorkflowRuntime(runtime.sessions, runtime.root)
+    recovered._probe_worker_map = lambda: "room"
+    async with recovered.sessions() as db:
+        repo = WorkflowRepository(db)
+        wf = await repo.get_by_id("patrol")
+        check = await recovered.preflight(wf, repo)
+        assert check["ready"] and check["checkpoint"]["index"] == 1
+        assert check["checkpoint"]["title"] == "Đợi"
+        journal = events.read_bytes()
+        events.write_bytes(journal + b'{"type":"STEP_COMPLETED","step_index":1}\n')
+        assert (await recovered.preflight(wf, repo))["checkpoint"] is None
+        events.write_bytes(journal + b'{"type":"CANCELLED"}\n')
+        assert (await recovered.preflight(wf, repo))["checkpoint"] is None
+        events.write_bytes(journal + b'{"type":"STEP_STARTED"')
+        assert (await recovered.preflight(wf, repo))["checkpoint"] is None
+        events.write_bytes(journal)
+        with pytest.raises(ValueError):
+            await recovered.enqueue(wf, repo, resume_from="RUN-" + "a" * 16)
+        original = wf.steps
+        wf.steps = [original[0], {**original[1], "params": {"duration_sec": 20}}]
+        assert (await recovered.preflight(wf, repo))["checkpoint"] is None
+        wf.steps = original
+        await db.commit()
+        image = runtime.root / "robot/maps/room.pgm"
+        saved = image.read_bytes()
+        image.write_bytes(saved[:-1] + b"\x00")
+        with pytest.raises(ValueError):
+            await recovered.enqueue(wf, repo, resume_from=first["id"])
+        image.write_bytes(saved)
+        ready_vehicle["safety"]["motion"] = "forward"
+        with pytest.raises(ValueError):
+            await recovered.enqueue(wf, repo, resume_from=first["id"])
+        ready_vehicle["safety"]["motion"] = "stop"
+        second = await recovered.enqueue(wf, repo, resume_from=first["id"])
+        assert second["resumed_from"] == first["id"] and second["completed_steps"] == 1
+        assert second["current_step_index"] == 1 and second["status"] == "PENDING"
+        with pytest.raises(ValueError):
+            await recovered.enqueue(wf, repo, resume_from=first["id"])
+        row = await db.get(WorkflowRun, second["id"])
+        assert row.payload["checkpoint"]["index"] == 1
+        row.status = "RUNNING"
+        await db.commit()
+        command = Mock(return_value=["worker"])
+        monkeypatch.setattr(recovered, "_worker_command", command)
+        monkeypatch.setattr("app.services.workflow_runtime.subprocess.Popen", Mock())
+        await recovered.launch(row)
+        assert command.call_args.args[0] == "--resume"
+        saved_request = json.loads((runtime.directory / f"{row.id}.json").read_text(encoding="utf-8"))
+        assert saved_request["resume"]["index"] == 1
+        await recovered.cancel(second["id"])
+        await recovered.finish(second["id"], "FAILED", "worker disconnected during stop")
+        assert (await recovered.get_run(second["id"]))["status"] == "CANCELLED"
+        with pytest.raises(ValueError):
+            await recovered.enqueue(wf, repo, resume_from=second["id"])
+
+
+def test_cursor_follows_links_rounds_and_drops_on_safety_or_cancel():
+    from app.services.workflow_preflight import advance_checkpoint
+    plan = dict(config=dict(repeat_mode="COUNT", repeat_count=2),
+                steps=[dict(step_id="a", params={"next_step_id": "c"}), dict(step_id="b"),
+                       dict(step_id="c", params={"next_step_id": "END"})])
+    def event(kind, index, lap=0):
+        return dict(type=kind, step_index=index, round_index=lap)
+    plan = advance_checkpoint(plan, event("STEP_COMPLETED", 0))
+    assert plan["checkpoint"]["index"] == 2
+    plan = advance_checkpoint(plan, event("STEP_COMPLETED", 2))
+    assert plan["checkpoint"]["round"] == 1 and plan["checkpoint"]["interval"]
+    plan = advance_checkpoint(plan, event("ROUND_COMPLETED", 3, 1))
+    assert plan["checkpoint"]["index"] == 0 and plan["checkpoint"]["interval"]
+    assert advance_checkpoint(plan, event("STEP_COMPLETED", 2, 1))["checkpoint"] is None
+    for kind in ("CANCELLED", "COMPLETED", "EVENT_TRIGGERED"):
+        stopped = advance_checkpoint(plan, event(kind, 2))
+        assert not advance_checkpoint(stopped, event("STEP_STARTED", 1))["checkpoint"]
+
+
+def test_drawn_rejoin_only_after_tracking_and_inside_same_route():
+    from app.services.workflow_preflight import advance_checkpoint
+    plan = dict(steps=[dict(params=dict(source_route_step_id=name)) for name in ["A", "A", "B"]])
+    for kind, index, expected in [("STEP_STARTED", 0, False), ("ROUTE_TRACKING", 0, True),
+                                  ("STEP_COMPLETED", 0, True), ("STEP_STARTED", 1, True),
+                                  ("STEP_COMPLETED", 1, False)]:
+        plan = advance_checkpoint(plan, dict(type=kind, step_index=index))
+        assert plan["checkpoint"]["tracking"] is expected
+
+
+@pytest.mark.asyncio
+async def test_api_reports_pending_instead_of_completed_and_exposes_cancel(runtime, monkeypatch, ready_vehicle):
     from fastapi import FastAPI
     from httpx import AsyncClient, ASGITransport
     from app.api.v1.endpoints.auth import require_admin
@@ -782,9 +938,23 @@ async def test_api_reports_pending_instead_of_completed_and_exposes_cancel(runti
         app = FastAPI()
         app.include_router(router, prefix='/workflows')
         app.dependency_overrides[get_workflow_repository] = lambda: WorkflowRepository(db)
+        async with AsyncClient(transport=ASGITransport(app=app), base_url='http://test') as client:
+            assert (await client.post('/workflows/patrol/preflight', json={})).status_code == 401
         app.dependency_overrides[require_admin] = lambda: SimpleNamespace(id='admin-1', default_dashboard='admin_portal')
         async with AsyncClient(transport=ASGITransport(app=app), base_url='http://test') as client:
-            response = await client.post('/workflows/patrol/execute', json={})
+            review = (await client.post('/workflows/patrol/preflight', json={})).json()
+            assert review["ready"] and review["checkpoint"] is None
+            assert any(c["key"] == "wifi" and c["level"] == "warning" for c in review["checks"])
+            assert not await runtime.list_runs()
+            assert (await client.post('/workflows/patrol/execute', json={"review_revision": "0" * 64})).status_code == 409
+            ready_vehicle["ts"] -= 60
+            assert not (await client.post('/workflows/patrol/preflight', json={})).json()["ready"]
+            ready_vehicle["ts"] = time.time()
+            ready_vehicle["emergency_stopped"] = True
+            assert (await client.post('/workflows/patrol/execute', json={})).status_code == 409
+            assert not await runtime.list_runs()
+            ready_vehicle["emergency_stopped"] = False
+            response = await client.post('/workflows/patrol/execute', json={"review_revision": review["review_revision"]})
             assert response.status_code == 200, response.text
             data = response.json()
             assert data['status'] == 'PENDING' and data['executed_steps'] == 0

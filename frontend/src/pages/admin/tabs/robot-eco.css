@@ -1,0 +1,36 @@
+.pm-toolbar .pm-eco-button { color: #465a4e; }
+.pm-eco-button small { font-size: 11px; font-weight: 500; }
+.pm-toolbar .pm-eco-button:is([data-active=true], [aria-expanded=true]) { color: #106051; background: #e5f3ed; }
+.pm-toolbar .pm-eco-button[data-active=true] svg { fill: #9bd5bc; }
+.pm-toolbar .pm-eco-button[data-forced=true] { color: #963918; background: #fff0dd; }
+.pm-eco { display: grid; gap: 12px; font-size: 13px; line-height: 1.5; color: #4b554f; }
+.pm-eco-options { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; padding: 3px; background: #f1f1eb; border-radius: 10px; }
+.pm-eco button { min-height: 36px; border-radius: 7px; font-weight: 600; cursor: pointer; }
+.pm-eco button:disabled { cursor: default; opacity: .63; }
+.pm-eco-options button:enabled:hover { background: #fffefa; }
+.pm-eco-options button[aria-pressed=true], .pm-eco-options button[aria-pressed=true]:hover { background: #155f55; color: #fff; }
+.pm-eco-status { border-radius: 9px; padding: 10px 12px; background: #edf6f0; color: #20574a; }
+.pm-eco-status strong { font-size: 14px; }
+.pm-eco-status[data-warning=true] { color: #79400e; background: #fff3df; }
+.pm-eco dl { display: grid; grid-template-columns: repeat(3, 1fr); row-gap: 12px; }
+.pm-eco dl div { padding-inline: 6px; }
+.pm-eco dl div:not(:nth-child(3n+1)) { border-left: 1px solid #e4e3da; }
+.pm-eco dt { font-size: 12px; }
+.pm-eco dd { font-weight: 650; color: #24342d; font-variant-numeric: tabular-nums; }
+.pm-eco details { padding-top: 10px; border-top: 1px solid #e4e3da; }
+.pm-eco summary, .pm-eco-absent button { cursor: pointer; font-weight: 600; color: #155f55; }
+.pm-eco details p { margin-top: 6px; }
+.pm-eco [role=alert] { color: #a73c33; }
+@container stage (max-width: 1410px) {
+  .pm-eco-button small { display: none; }
+}
+@container stage (max-width: 1280px) {
+  .pm-eco-button span { display: none; }
+  .pm-toolbar .pm-eco-button { padding-inline: 7px; }
+}
+@container stage (min-width: 561px) and (max-width: 740px) {
+  .pm-toolbar .pm-robot-id { display: none; }
+}
+@container stage (max-width: 365px) {
+  .pm-toolbar .pm-speed { display: none; }
+}

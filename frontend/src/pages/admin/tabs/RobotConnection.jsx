@@ -77,6 +77,8 @@ export function ConnectionDetails({ connection, vi }) {
       : connection.limited ? text('Đang giảm tải', 'Active') : text('Bình thường', 'Normal')],
     ...(connection.roamedAt ? [[text('Đổi điểm phát lúc', 'Last AP change'), timeOfDay(connection.roamedAt)]] : []),
     ['Internet', link(internet), internet],
+    ['Pi → Backend', link(connection.backend), connection.backend],
+    ['Pi → MQTT', link(connection.piMqtt), connection.piMqtt],
     ['MQTT', link(mqttConnected), mqttConnected],
     ['ROS 2', mode === 'pi' ? text('Cục bộ trên Pi', 'Local on Pi') : link(rosConnected), rosConnected],
     [text('Điều khiển', 'Controller'), mode === 'pi' ? 'Pi 5' : mode === 'ros' ? 'WSL / ROS 2' : null],
@@ -125,12 +127,16 @@ const notices = {
   internet: ['Đã có Internet trở lại', 'Internet restored'],
   stronger: ['Tín hiệu Wi-Fi đã ổn định', 'Wi-Fi signal recovered'],
   noInternet: ['Pi chưa truy cập được Internet', 'Pi cannot reach the Internet'],
+  backend: ['Pi mất kết nối backend', 'Backend unreachable from Pi'],
+  mqtt: ['Mất kết nối MQTT', 'MQTT disconnected'],
 };
 
 export function ConnectionNotice({ connection, vi }) {
   const { status, event, internet, ssid } = connection;
-  const key = connection.limited && ['weak', 'online'].includes(status) && internet !== false ? 'limited'
-    : notices[status] ? status : internet === false ? 'noInternet' : event;
+  const key = !['weak', 'online'].includes(status) ? status
+    : internet === false ? 'noInternet' : connection.backend === false ? 'backend'
+      : connection.piMqtt === false || connection.mqttConnected === false ? 'mqtt'
+        : connection.limited ? 'limited' : notices[status] ? status : event;
   const label = notices[key]?.[vi ? 0 : 1];
   if (!label) return null;
   const Icon = ['roamed', 'switching', 'network'].includes(key) ? RefreshCw

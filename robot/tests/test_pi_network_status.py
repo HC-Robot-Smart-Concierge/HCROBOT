@@ -56,7 +56,8 @@ def test_ignore_stale_status_and_distinguish_manual_switch(monkeypatch, monitor)
     clock, _, read = monitor
     monkeypatch.setattr(network, "gateway_sample", lambda iface: (None, None, None))
     stamp = datetime.fromtimestamp(clock.now, timezone.utc).isoformat()
-    network.WATCHDOG_STATUS_FILE.write_text(json.dumps(dict(state="online", updated_at=stamp)))
+    network.WATCHDOG_STATUS_FILE.write_text(json.dumps(dict(state="online", internet=True,
+                                                           bssid="aa:01:02:03:04:05", updated_at=stamp)))
     assert read()["internet"] is True
     clock.now += 5
     network.MANUAL_SWITCH_STATUS_FILE.write_text(json.dumps(dict(state="switching", updated_at=stamp)))
@@ -115,3 +116,20 @@ def test_known_gateway_can_report_a_full_window_of_dropped_packets(monkeypatch, 
         clock.now += 5
         status = read()
     assert status["packet_loss_percent"] == 100
+
+
+def test_same_ssid_new_bssid_invalidates_cached_link_and_services(monkeypatch, monitor):
+    clock, wifi, read = monitor
+    old = wifi["bssid"].upper()
+    stamp = datetime.fromtimestamp(clock.now, timezone.utc).isoformat()
+    monkeypatch.setattr(network, "gateway_sample", lambda iface: ("192.168.1.1", True, 10))
+    monkeypatch.setattr(network, "local_link_status",
+                        lambda: dict(bssid=old, limited=True, last_roam="restored", smart_roaming=True))
+    network.WATCHDOG_STATUS_FILE.write_text(json.dumps(dict(updated_at=stamp, bssid=old, internet=True,
+                                                          backend=True, pi_mqtt=False)))
+    assert read()["limited"] and read()["backend"] and not read()["pi_mqtt"]
+    clock.now += 1
+    wifi["bssid"] = "aa:01:02:03:04:06"
+    status = read()
+    assert status["bssid"] == wifi["bssid"] and status["internet"] is False
+    assert all(status[k] is None for k in ("limited", "last_roam", "backend", "pi_mqtt", "smart_roaming"))

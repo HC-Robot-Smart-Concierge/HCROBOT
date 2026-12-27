@@ -1,4 +1,4 @@
-// The API scopes this confirmation to one kiosk and one run, for 15 minutes.
+// The API enforces the 15 minute token lifetime. Expiry isn't proof that a trip stopped.
 // Never persist a pending choice or a command to execute on reconnect.
 export function escortCacheKey(userId, robotId) {
   return userId && robotId ? `hc.escort:${userId}:${robotId}` : null;
@@ -27,7 +27,7 @@ export function readEscort(key, sessionId, now = Date.now()) {
     const saved = JSON.parse(sessionStorage.getItem(key));
     if (saved && typeof saved.confirmation === 'string' && saved.confirmation &&
         typeof saved.name === 'string' && Number.isFinite(saved.issuedAt)
-        && saved.issuedAt <= now && now - saved.issuedAt < 900_000) {
+        && saved.issuedAt <= now) {
       const { confirmation, name, en, patrolRunId, communicateStepId, lines, issuedAt } = saved;
       return { confirmation, name, en, patrolRunId, communicateStepId, lines, issuedAt, sessionId, recovered: true, scope: key };
     }

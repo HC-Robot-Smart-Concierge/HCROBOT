@@ -5,7 +5,7 @@
 set -euo pipefail
 robot_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$robot_dir"
-files=(scripts/wifi_watchdog.py scripts/wifi_roaming.py scripts/pi_network_status.py
+files=(scripts/wifi_watchdog.py scripts/wifi_roaming.py scripts/pi_network_status.py scripts/wifi_heatmap.py
        scripts/camera_stream.py scripts/lidar_service.py setup_wifi_watchdog_service.sh)
 target="${1:---package}"
 mode="${2:---smart-roaming}"
@@ -31,7 +31,7 @@ for tool in python3 nmcli iw ip ping sudo; do
     command -v "$tool" >/dev/null || { echo "Missing $tool" >&2; exit 1; }
 done
 python3 -m py_compile scripts/*.py
-python3 -B -c 'from scripts.wifi_roaming import RoamingMonitor'
+python3 -B -c 'from scripts.wifi_roaming import RoamingMonitor; from scripts.wifi_heatmap import WifiHeatmap'
 bash -n setup_wifi_watchdog_service.sh
 backup="$(mktemp -d "$dest/wifi-backup.XXXXXXXX")"
 mkdir "$backup/scripts"
@@ -47,6 +47,7 @@ for f in scripts/*.py setup_wifi_watchdog_service.sh; do
 done
 cd "$dest"
 echo "Reload the existing robot and camera processes when parked. No motor service restarted."
+echo "Heatmap collection also needs the updated ROS 2 bridge in the WSL or Pi navigation release."
 bash setup_wifi_watchdog_service.sh "$mode"
 systemctl is-active hcrobot-wifi-watchdog.service
 INSTALL

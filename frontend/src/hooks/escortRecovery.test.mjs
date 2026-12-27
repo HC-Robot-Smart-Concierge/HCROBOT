@@ -1,10 +1,52 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createElement } from 'react';
+import { act, create } from 'react-test-renderer';
+import { useRobotEscort } from './useRobotEscort';
 import { clearCompletedEscort, escortCacheKey, readEscort, saveEscort, statusDecision, escortRetryDelay, escortRequestWithDeadline } from './escortRecovery';
 import { reduceMedia } from './useKioskBandwidth';
 
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe('kiosk network recovery', () => {
+  it.each([401, 403, 409, 404])('retains stop and the trip lock after HTTP %i until a verified terminal status', async code => {
+    vi.useFakeTimers();
+    vi.stubGlobal('window', new EventTarget());
+    const storage = new Map();
+    vi.stubGlobal('sessionStorage', { getItem: k => storage.get(k), setItem: (k, v) => storage.set(k, v), removeItem: k => storage.delete(k) });
+    const key = escortCacheKey(12, 'RC-001');
+    saveEscort(key, { confirmation: 'leg1', name: 'WC', issuedAt: Date.now() });
+    let response = code;
+    const requests = [];
+    vi.stubGlobal('fetch', async (url, options) => {
+      const action = url.split('/').pop();
+      requests.push([action, JSON.parse(options.body).confirmation]);
+      if (action === 'cancel') return { ok: true, json: async () => ({ status: 'CANCELLING' }) };
+      return { ok: response === 200, status: response, json: async () => response === 200 ? { status: 'CANCELLED' } : {} };
+    });
+    let escort;
+    let view;
+    function Kiosk() {
+      escort = useRobotEscort(true, 'session', vi.fn(), vi.fn(), key);
+      return null;
+    }
+    await act(async () => { view = create(createElement(Kiosk)); });
+    // Backoff polls at 14.4s, then 20.4s, the first one past the 404 grace period.
+    await act(async () => { await vi.advanceTimersByTimeAsync(21000); });
+    expect(escort.unverified).toBeTruthy();
+    expect(escort.context().stage).toBe('moving');
+    expect(escort.atDestination).toBe(false);
+    expect(readEscort(key, 'tab').confirmation).toBe('leg1');
+    await act(async () => { await escort.cancel(); });
+    expect(escort.active).toBeTruthy();
+    expect(requests.at(-1)).toEqual(['cancel', 'leg1']);
+    response = 200;
+    await act(async () => { window.dispatchEvent(new Event('online')); });
+    expect(escort.active).toBeNull();
+    expect(escort.unverified).toBeNull();
+    expect(readEscort(key, 'tab')).toBeNull();
+    expect(requests.every(([action]) => action === 'status' || action === 'cancel')).toBe(true);
+    act(() => view.unmount());
+  });
   it('keeps only one status lookup per kiosk and robot and cannot replay a command', () => {
     const map = new Map();
     vi.stubGlobal('sessionStorage', { setItem: (k, v) => map.set(k, v), getItem: k => map.get(k), removeItem: k => map.delete(k) });
@@ -18,7 +60,7 @@ describe('kiosk network recovery', () => {
     expect(recovered.previous).toBeUndefined();
     expect(readEscort(escortCacheKey(22, 'RC-002'), 'fresh', 3000)).toBeNull();
     expect(readEscort(escortCacheKey(23, 'RC-001'), 'fresh', 3000)).toBeNull();
-    expect(readEscort(key, 'fresh', 902000)).toBeNull();
+    expect(readEscort(key, 'fresh', 902000)).toMatchObject({ recovered: true, confirmation: 'visit1' });
     clearCompletedEscort(key, 'visit1');
     expect(readEscort(key, 'fresh', 3000)).toBeNull();
     map.set(key, '{');

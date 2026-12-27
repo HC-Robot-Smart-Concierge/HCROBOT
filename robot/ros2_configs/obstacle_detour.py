@@ -5,6 +5,7 @@ LiDAR plane, so its close readings are added as blocked discs before planning.
 """
 import heapq
 import math
+import time
 
 from robot_geometry import COLLISION_MARGIN_M, HALF_LENGTH_M, HALF_WIDTH_M, TURN_CLEARANCE_RADIUS_M
 
@@ -99,7 +100,7 @@ class DetourGrid:
         value = self.value(cell)
         return value is not None and value < INSCRIBED
 
-    def search(self, start, goal):
+    def search(self, start, goal, *, deadline=None):
         """A* over free cells; inscribed cells only next to the start. Lethal cells never."""
         def heuristic(cell):
             return math.hypot(cell[0] - goal[0], cell[1] - goal[1])
@@ -111,6 +112,8 @@ class DetourGrid:
         best, came, travelled = {start: 0.0}, {}, {start: 0.0}
         queue, closed = [(heuristic(start), start)], set()
         while queue:
+            if deadline is not None and time.monotonic() >= deadline:
+                return None
             _, cell = heapq.heappop(queue)
             if cell == goal:
                 path = [cell]
@@ -158,7 +161,7 @@ def _blocked_until(area, cells, lengths, begin):
     return end
 
 
-def plan_detour(grid, pose, samples, lengths, progress, snapshot=None):
+def plan_detour(grid, pose, samples, lengths, progress, snapshot=None, *, deadline=None):
     """(path samples, rejoin index), or None when there is no safe way round yet."""
     area = DetourGrid(grid, sonar_discs(snapshot, pose))
     begin = lengths[progress]
@@ -168,13 +171,15 @@ def plan_detour(grid, pose, samples, lengths, progress, snapshot=None):
     earliest = max(begin + REJOIN_MIN_M, blocked + (REJOIN_CLEARANCE_M if blocked > begin else 0))
     last = -math.inf
     for i, cell in cells.items():
+        if deadline is not None and time.monotonic() >= deadline:
+            return None
         is_end = i == len(samples) - 1
         if not area.free(cell) or lengths[i] <= blocked or math.dist(pose[:2], samples[i][:2]) < MIN_PATH_M:
             continue
         if not is_end and (lengths[i] < earliest or lengths[i] - last < REJOIN_STEP_M):
             continue
         last = lengths[i]
-        path = area.search(start, cell)
+        path = area.search(start, cell, deadline=deadline)
         if path is None:
             continue
         # Keep the checked bends. Dropping every other cell can cut a corner

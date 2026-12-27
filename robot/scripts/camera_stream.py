@@ -69,9 +69,13 @@ DEFAULT_JPEG_QUALITY = 78
 WEAK_VIDEO_WIDTH = 424
 WEAK_VIDEO_FPS = 8
 WEAK_JPEG_QUALITY = 50
+ECO_VIDEO_FPS = 5
 
 
-def stream_size(width, height):
+def stream_size(width, height, eco=False):
+    if eco:
+        scale = min(1, 320 / width, 240 / height)
+        return tuple(max(2, round(n * scale / 2) * 2) for n in (width, height))
     if width <= WEAK_VIDEO_WIDTH:
         return width, height
     return WEAK_VIDEO_WIDTH, max(2, round(height * WEAK_VIDEO_WIDTH / width / 2) * 2)
@@ -634,17 +638,25 @@ class CameraBroadcaster:
         self._running = False
         self._thread = None
         self._link_client = None
+        self.eco = None
         self._wifi_limited = None
         self._small_jpeg = (None, None)
         self._encode_lock = threading.Lock()
 
     @property
+    def eco_active(self):
+        # Integrated main.py keeps adapting even with no MQTT broker.
+        return self.eco.active if self.eco is not None else getattr(self._link_client, "eco_active", False)
+
+    @property
     def video_limited(self):
-        return bool((self._link_client is not None and self._link_client.video_limited)
+        return bool(self.eco_active or (self._link_client is not None and self._link_client.video_limited)
                     or (self._wifi_limited and self._wifi_limited()))
 
     @property
     def stream_fps(self):
+        if self.eco_active:
+            return min(self.fps, ECO_VIDEO_FPS)
         return min(self.fps, WEAK_VIDEO_FPS) if self.video_limited else self.fps
 
     @property
@@ -799,17 +811,19 @@ class CameraBroadcaster:
         if remote and self.video_limited and raw is not None:
             # Never hold the capture lock while resizing or encoding for a viewer.
             with self._encode_lock:
-                if self._small_jpeg[0] == seq:
+                eco = self.eco_active
+                key = seq, eco
+                if self._small_jpeg[0] == key:
                     return self._small_jpeg[1], seq
                 try:
                     cv2 = importlib.import_module("cv2")
                     h, w = raw.shape[:2]
-                    size = stream_size(w, h)
+                    size = stream_size(w, h, eco)
                     if size != (w, h):
                         raw = cv2.resize(raw, size, interpolation=cv2.INTER_AREA)
                     ok, buf = cv2.imencode(".jpg", raw, [cv2.IMWRITE_JPEG_QUALITY, self.stream_quality])
                     if ok:
-                        self._small_jpeg = (seq, buf.tobytes())
+                        self._small_jpeg = (key, buf.tobytes())
                         return self._small_jpeg[1], seq
                 except Exception as exc:
                     logger.debug("Camera resize failed: %s", exc)
@@ -874,8 +888,8 @@ if WEBRTC_AVAILABLE:
             if raw is None:
                 raw = generate_placeholder_raw("CAMERA RECONNECTING...")
             frame = av.VideoFrame.from_ndarray(raw, format="bgr24")
-            if self.broadcaster.video_limited and frame.width > WEAK_VIDEO_WIDTH:
-                width, height = stream_size(frame.width, frame.height)
+            if self.broadcaster.video_limited:
+                width, height = stream_size(frame.width, frame.height, self.broadcaster.eco_active)
                 frame = frame.reformat(width=width, height=height)
             frame.pts = pts
             frame.time_base = time_base
@@ -1014,6 +1028,7 @@ async def handle_stream(request):
 
 def stream_settings():
     return {
+        "eco_active": bool(camera_broadcaster and camera_broadcaster.eco_active),
         "video_limited": bool(camera_broadcaster and camera_broadcaster.video_limited),
         "fps": camera_broadcaster.stream_fps if camera_broadcaster else DEFAULT_FPS,
         "jpeg_quality": camera_broadcaster.stream_quality if camera_broadcaster else DEFAULT_JPEG_QUALITY,

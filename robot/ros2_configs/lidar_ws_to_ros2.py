@@ -150,6 +150,7 @@ class LidarWsToRos2Bridge(Node):
         self.localization_timer = self.create_timer(0.25, self.update_localization)
         # A volatile subscription requires a new decision from the running manager.
         self.nav_localized_until = 0.0
+        self.wifi_pose = None
         if self.robot_mode == "NAVIGATION":
             self.create_subscription(String, '/localization/state', self.on_localization_state, 1)
 
@@ -1159,6 +1160,7 @@ class LidarWsToRos2Bridge(Node):
         allowed = (isinstance(state, dict) and state.get('state') == 'LOCALIZED'
                    and state.get('motion_allowed') is True and not state.get('relocalizing'))
         self.nav_localized_until = now + 0.75 if allowed else 0.0
+        self.wifi_pose = (now, state) if allowed else None
         self.turn_match = None
         if allowed and self.follow_path_active:
             # A heartbeat may reuse a scan from before braking. Match its exact
@@ -1763,6 +1765,20 @@ def _unpack_ws_scan_points(data):
     return data.get("scan_points", [])
 
 
+def wifi_pose_reply(sample, probe_id, now):
+    if not sample or not 0 <= now - sample[0] <= 0.75:
+        return None
+    state = sample[1]
+    pose = state.get("pose")
+    name = state.get("map")
+    if not name or not isinstance(pose, list) or len(pose) != 3:
+        return None
+    if os.getenv("HCROBOT_MAP_NAME", name) != name:
+        return None
+    return {"type": "wifi_pose", "id": probe_id, "pose": pose[:2], "map": name,
+            "version": os.getenv("HCROBOT_MAP_VERSION", "")}
+
+
 async def ws_loop(node: LidarWsToRos2Bridge, ws_url="ws://100.93.152.7:8000/api/v1/map/ws?consumer=ros2"):
     while rclpy.ok():
         try:
@@ -1779,6 +1795,11 @@ async def ws_loop(node: LidarWsToRos2Bridge, ws_url="ws://100.93.152.7:8000/api/
                         break
                     try:
                         data = json.loads(msg_str)
+                        if data.get("type") == "wifi_pose_request":
+                            reply = wifi_pose_reply(node.wifi_pose, data.get("id"), time.monotonic())
+                            if reply:
+                                await ws.send(json.dumps(reply))
+                            continue
                         encoder_fresh = has_fresh_encoder_sample(data, max_age=node.max_sensor_age_sec)
                         if encoder_fresh:
                             node.update_from_encoder_telemetry(
@@ -1820,7 +1841,8 @@ async def ws_loop(node: LidarWsToRos2Bridge, ws_url="ws://100.93.152.7:8000/api/
 def start_asyncio_loop(node):
     # Cung IP voi lenh motor MQTT (PI5_IP): truoc day WS ghi cung IP Tailscale nen
     # dat PI5_IP=<IP LAN> thi xe nhan lenh chay nhung laptop khong nhan scan/encoder.
-    asyncio.run(ws_loop(node, f"ws://{node.pi5_ip}:8000/api/v1/map/ws?consumer=ros2"))
+    survey = "&wifi_pose=1" if node.robot_mode == "NAVIGATION" else ""
+    asyncio.run(ws_loop(node, f"ws://{node.pi5_ip}:8000/api/v1/map/ws?consumer=ros2{survey}"))
 
 
 def main(args=None):

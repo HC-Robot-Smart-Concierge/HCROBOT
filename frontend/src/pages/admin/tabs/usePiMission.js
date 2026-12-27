@@ -7,6 +7,11 @@ const states = {
   INTERRUPTED: 'Chuyến đi bị gián đoạn, cần giao đích lại',
 };
 const errors = {
+  undervoltage: 'Pi báo thiếu áp. Kiểm tra nguồn trước khi tiếp tục.',
+  brake_unconfirmed: 'Chưa xác nhận xe đã phanh. Kiểm tra Pi trước khi chạy lại.',
+  cancel_timeout: 'Nav2 chưa xác nhận hủy chặng cũ. Kiểm tra xe trước khi chạy lại.',
+  invalid_grid: 'Bản đồ vật cản hoặc vùng cấm không hợp lệ.',
+  leg_not_reached: 'Chưa xác nhận xe đã đến điểm bắt buộc sau khi tránh vật cản.',
   switching: 'Đang chuyển quyền điều khiển. Chờ Pi xác nhận.',
   safety_offline: 'Kiểm tra ESP32 và khóa an toàn trên Pi.',
   lidar_offline: 'Mất dữ liệu LiDAR.', encoder_offline: 'Mất dữ liệu encoder.',
@@ -18,6 +23,14 @@ const errors = {
   unsafe_target: 'Điểm đến nằm trong vùng cấm hoặc bị chặn.',
   route_timeout: 'Quá thời gian thực hiện chặng.',
   local_control_offline: 'Mất kết nối nội bộ trên robot.',
+};
+
+const obstacleStages = {
+  observing: 'Đã dừng, đang quan sát vật cản',
+  checking: 'Đang kiểm tra khoảng trống hai bên',
+  planning: 'Đang tìm đường vòng',
+  detouring: 'Đang tránh vật cản để nhập lại tuyến',
+  waiting: 'Chưa có lối tránh phù hợp, xe dừng chờ hỗ trợ',
 };
 
 export function usePiMission(profile, physical, mapId) {
@@ -61,8 +74,13 @@ export function piMissionView(current, physical, mapId) {
   const route = progress && current.target?.points
     ? { ...current.target, point_index: progress.point_index } : null;
   const stage = route && `Vòng ${progress.lap}/${route.repeat_count} · Điểm ${progress.point_index + 1}/${route.points.length}`;
-  const state = route && current.state === 'SUCCEEDED' ? 'Đã hoàn tất tuyến' : states[current.state];
-  const description = [state, stage, reason, lock].filter(Boolean).join(' · ');
+  const state = route && current.state === 'SUCCEEDED' ? 'Đã hoàn tất tuyến'
+    : route && current.state === 'INTERRUPTED' && current.route_recovery ? 'Tuyến bị gián đoạn, đã lưu tiến trình' : states[current.state];
+  const avoidance = active && current.online && current.map_id === mapId && route && current.avoidance;
+  const phase = avoidance && obstacleStages[avoidance.phase];
+  const elapsed = phase && avoidance.phase !== 'detouring' && Number.isFinite(avoidance.elapsed_sec)
+    ? ` (${avoidance.elapsed_sec}s)` : '';
+  const description = [phase ? phase + elapsed : state, stage, reason, lock].filter(Boolean).join(' · ');
   const routeLock = lock || (current.follow_path_ready === true ? '' : errors.follow_path_offline);
   return { ...current, active, route, lock, routeLock, poseStatus,
     pose: poseStatus === 'located' ? current.pose : null, label: current.online ? description : offline };

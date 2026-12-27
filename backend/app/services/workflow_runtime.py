@@ -3,6 +3,7 @@ import asyncio
 import json
 import logging
 import os
+import re
 from pathlib import Path
 import subprocess
 import time
@@ -22,6 +23,9 @@ from app.services.workflow_guest_hold import (
 )
 from app.services.workflow_lanes import BATTERY_PRESENTATION_TYPES
 from app.services.workflow_plan import physical_plan
+from app.services.workflow_preflight import (
+    advance_checkpoint, check, latest_checkpoint, live_undervoltage, map_revision, plan_revision, report, require_ready, robot_checks,
+)
 from app.services.workflow_routes import current_route_snapshot, has_map_bindings, unconfigured_route_steps
 from app.services.workflow_schedule import ZONE_OFFSETS, screen_schedule_at
 
@@ -101,6 +105,7 @@ def run_view(run):
         reason = battery_stop_reason(battery_event)
         view['error'] = f'{reason} {run.error}' if run.error else reason
     view['has_looping_route'] = has_looping_route((run.payload or {}).get('steps') or [])
+    view['resumed_from'] = ((run.payload or {}).get('resume') or {}).get('run_id')
     return view
 
 
@@ -181,19 +186,18 @@ class WorkflowRuntime:
         except Exception:
             pass
 
-    async def enqueue(self, workflow, repo, robot_id=None, slot=None, *,
-                      run_id=None, local_only=False, map_id=None, schedule_end_at=None):
+    async def validated_plan(self, workflow, repo, robot_id=None, map_id=None):
         if not map_id and has_map_bindings(workflow.steps or []):
             map_id = await self.localized_map()
             if not map_id:
                 raise ValueError("Chưa xác định được bản đồ đang định vị. Chạy từ Khu vực của robot sau khi định vị Nav2.")
         plan = await physical_plan(workflow, repo, map_id=map_id)
-        if schedule_end_at is not None:
-            plan['schedule_end_at'] = schedule_end_at
         from app.repositories.map_repository import MapRepository
         from app.services.physical_map_storage import MapStorageError, resolve_map_yaml
         from app.services.physical_route_geometry import validate_run_routes
         from app.services.zone_geometry import point_in_zone
+        if not re.fullmatch(r"[\w-]{1,128}", plan['map_id']):
+            raise ValueError("Tên bản đồ không hợp lệ.")
         zones = await MapRepository(repo.db).list_zones(plan['map_id'])
         try:
             map_yaml = await resolve_map_yaml(
@@ -201,6 +205,7 @@ class WorkflowRuntime:
             )
         except MapStorageError as exc:
             raise ValueError(f'Chưa đọc được bản đồ “{plan["map_id"]}” để kiểm tra tuyến trước khi chạy.') from exc
+        plan["map_revision"] = await asyncio.to_thread(map_revision, map_yaml, zones)
         await asyncio.to_thread(validate_run_routes, plan['steps'], plan['map_id'], self.root / 'robot' / 'maps', zones, map_yaml=map_yaml)
         for step in plan['steps']:
             if step['type'] != 'MOVE':
@@ -214,7 +219,74 @@ class WorkflowRuntime:
         target_robot_id = robot_id or configured_robot_id
         if target_robot_id != configured_robot_id:
             raise ValueError(f"Robot được chọn ({target_robot_id}) không khớp cấu hình workflow ({configured_robot_id}).")
+        return plan, target_robot_id
+
+    def vehicle_checks(self, robot_id):
+        from app.services.hardware.mqtt_bridge import mqtt_bridge
+        from app.services.hardware.pi_sync import pi_sync
+        checks = robot_checks(mqtt_bridge, robot_id, 'wsl')
+        if pi_sync.profile and pi_sync.profile == robot_id:
+            mission = mqtt_bridge.get_mission_status()
+            sync = mission.get("map_sync") or {}
+            ready = (mission.get("online") and sync.get("controller") == "wsl"
+                     and not sync.get("switching") and mission.get("state") not in ("STARTING", "RUNNING"))
+            checks.append(check("handoff", ready, "WSL đang giữ quyền lái" if ready else
+                                "Chưa xác nhận quyền điều khiển WSL. Kiểm tra Đồng bộ Pi 5."))
+        return checks
+
+    async def live_checks(self, plan, robot_id, *, fresh=False):
+        name = plan["map_id"]
+        route = any((step.get("params") or {}).get("source_route_id") for step in plan["steps"])
+        if route:
+            localized = await asyncio.to_thread(self._probe_worker_map, True)
+        else:
+            localized = await asyncio.to_thread(self._probe_worker_map) if fresh else await self.localized_map()
+        checks = self.vehicle_checks(robot_id)
+        checks.extend([
+            check("map", plan.get("map_revision"), f"Bản đồ {name}" if plan.get("map_revision")
+                  else "Chưa tải được bản đồ và ảnh bản đồ trên máy điều khiển."),
+            check("navigation", localized == name, "Nav2, định vị, bản đồ vật cản và cảm biến sẵn sàng"
+                  if localized == name else f"Kiểm tra Nav2, định vị trên {name}, bản đồ vật cản, LiDAR và encoder."),
+        ])
+        return checks
+
+    async def preflight(self, workflow, repo, robot_id=None, map_id=None):
+        try:
+            plan, target = await self.validated_plan(workflow, repo, robot_id, map_id)
+        except ValueError as exc:
+            return report([check("plan", False, str(exc))])
+        checks = await self.live_checks(plan, target)
+        busy = await repo.db.scalar(select(WorkflowRun.id).where(WorkflowRun.active_robot_id == target))
+        checks.extend([
+            check("plan", True, "Các bước, tuyến và vùng an toàn hợp lệ"),
+            check("available", not busy, "Robot đang có lượt chạy khác." if busy else f"{target} đang trống"),
+        ])
+        cursor = await latest_checkpoint(repo.db, workflow.id, target, plan, self.directory)
+        return {**report(checks, cursor), "review_revision": plan_revision(plan)}
+
+    async def enqueue(self, workflow, repo, robot_id=None, slot=None, *,
+                      run_id=None, local_only=False, map_id=None, schedule_end_at=None,
+                      manual=False, resume_from=None, review_revision=None):
+        plan, target_robot_id = await self.validated_plan(workflow, repo, robot_id, map_id)
+        if review_revision is not None and review_revision != plan_revision(plan):
+            raise ValueError("Nội dung chạy đã thay đổi sau khi kiểm tra. Hãy kiểm tra lại.")
+        if schedule_end_at is not None:
+            plan['schedule_end_at'] = schedule_end_at
+        if manual or resume_from:
+            require_ready(await self.live_checks(plan, target_robot_id, fresh=True))
+            plan['manual'] = True
         async with self.sessions() as db:
+            if resume_from:
+                cursor = await latest_checkpoint(db, workflow.id, target_robot_id, plan, self.directory)
+                if not cursor or cursor["run_id"] != resume_from:
+                    raise ValueError("Mốc khôi phục đã hết hiệu lực. Kiểm tra lại workflow, bản đồ và lượt chạy mới nhất.")
+                # One successor per interrupted run, including concurrent retries from another admin.
+                run_id = 'RUN-' + uuid.uuid5(uuid.NAMESPACE_URL, 'hcrobot/resume/' + resume_from).hex
+                plan['resume'] = cursor
+                plan['checkpoint'] = {k: cursor[k] for k in ('index', 'round', 'interval', 'tracking', 'at')}
+                if cursor["schedule_end_at"] is not None:
+                    plan["schedule_end_at"] = cursor["schedule_end_at"]
+                local_only = True
             if run_id and (existing := await db.get(WorkflowRun, run_id)) is not None:
                 return run_view(existing)
             if slot and await db.scalar(select(WorkflowRun.id).where(WorkflowRun.schedule_slot == slot)):
@@ -224,6 +296,10 @@ class WorkflowRuntime:
                               schedule_slot=slot, status=LOCAL_PENDING if local_only else 'PENDING',
                               owner=self.owner if local_only else None, payload=plan,
                               total_steps=len(plan['steps']), events=[])
+            if resume_from:
+                run.round_index = cursor['round']
+                run.current_step_index = cursor['index']
+                run.completed_steps = cursor['completed']
             db.add(run)
             try:
                 await db.commit()
@@ -678,6 +754,12 @@ class WorkflowRuntime:
             item['stop_reason'] = (
                 f'Backend không xác nhận được quyền quản lý lượt chạy trong {int(DATABASE_AUTHORIZATION_SECONDS)} giây.'
             )
+        if not item.get('cancel_requested') and item.get('robot_id'):
+            from app.services.hardware.mqtt_bridge import mqtt_bridge
+            sensors = mqtt_bridge.get_latest_sensors(robot_id=item['robot_id'])
+            if live_undervoltage(sensors, item['robot_id'], mqtt_bridge.robot_id):
+                item['cancel_requested'] = True
+                item['stop_reason'] = 'Pi báo thiếu áp. Kiểm tra nguồn trước khi tiếp tục.'
         deadline = item.get('schedule_end_at')
         expires_at = now + max(0.0, min(LEASE_SECONDS, authorization_left))
         if deadline is not None:
@@ -803,10 +885,13 @@ class WorkflowRuntime:
             return ros2_runtime_service._wsl_command('run_workflow.sh', *args)
         return ['bash', str(self.root / 'robot/ros2_configs/run_workflow.sh'), *args]
 
-    def _probe_worker_map(self):
+    def _probe_worker_map(self, route=False):
         from app.services.hardware.ros2_runtime_service import Ros2RuntimeError
+        args = ['--probe-localization']
+        if route:
+            args.append('--route')
         try:
-            result = subprocess.run(self._worker_command('--probe-localization'),
+            result = subprocess.run(self._worker_command(*args),
                                     capture_output=True, encoding='utf-8', errors='replace', timeout=7,
                                     creationflags=int(getattr(subprocess, 'CREATE_NO_WINDOW', 0)))
         except (OSError, subprocess.TimeoutExpired, Ros2RuntimeError):
@@ -868,8 +953,10 @@ class WorkflowRuntime:
                 await db.execute(update(WorkflowRun).where(
                     WorkflowRun.status.in_(['RUNNING', 'CANCELLING']),
                     WorkflowRun.heartbeat_at < now - timedelta(seconds=STALE_HEARTBEAT_SECONDS),
-                ).values(status='FAILED', active_robot_id=None, completed_at=now, error=case(
+                ).values(status=case((WorkflowRun.status == 'CANCELLING', 'CANCELLED'), else_='FAILED'),
+                         active_robot_id=None, completed_at=now, error=case(
                     (WorkflowRun.id.startswith(SCREEN_RUN_PREFIX), 'Màn hình robot mất kết nối trước khi xác nhận kết thúc.'),
+                    (WorkflowRun.status == 'CANCELLING', 'Đã yêu cầu dừng trước khi bộ thực thi mất kết nối.'),
                     else_='Bộ thực thi mất kết nối; lượt chạy không được tự tiếp tục.',
                 )))
                 for status, error in (('PENDING', NO_WORKER_ERROR), (LOCAL_PENDING, NO_LOCAL_WORKER_ERROR)):
@@ -939,6 +1026,22 @@ class WorkflowRuntime:
             self._has_active_db_runs = has_pending or bool(self.running)
 
     async def launch(self, run):
+        if run.schedule_slot or run.payload.get('manual'):
+            try:
+                # A scheduled/queued run may have waited for localization. Re-read
+                # the route, zones and maps before handing control to the worker.
+                async with self.sessions() as db:
+                    repo = WorkflowRepository(db)
+                    wf = await repo.get_by_id(run.workflow_id)
+                    if not wf or not wf.is_active:
+                        raise ValueError("Workflow đã bị xóa hoặc tắt.")
+                    current, _ = await self.validated_plan(wf, repo, run.robot_id, run.payload['map_id'])
+                if not current.get('map_revision') or plan_revision(current) != plan_revision(run.payload):
+                    raise ValueError("Workflow, bản đồ hoặc tuyến đã đổi. Kiểm tra lại trước khi chạy.")
+                require_ready(self.vehicle_checks(run.robot_id))
+            except ValueError as exc:
+                await self.finish(run.id, 'FAILED', str(exc))
+                return
         deadline = run.payload.get('schedule_end_at')
         now = time.time()
         if deadline is not None and deadline <= now:
@@ -954,6 +1057,10 @@ class WorkflowRuntime:
         args = [str(request), str(control), str(events)]
         if os.name == 'nt':
             args = [ros2_runtime_service._to_wsl_path(Path(p)) for p in args]
+        if run.payload.get("resume"):
+            # An older worker would ignore the cursor in JSON and start from zero.
+            # It must fail to open the request instead of driving the full route.
+            args.insert(0, '--resume')
         command = self._worker_command(*args)
         try:
             log = open(self.directory / f'{run.id}.log', 'ab')
@@ -979,9 +1086,13 @@ class WorkflowRuntime:
     async def finish(self, run_id, status, error=None):
         async with self.sessions() as db:
             run = await db.get(WorkflowRun, run_id)
+            terminal = case((WorkflowRun.status == 'CANCELLING', 'CANCELLED'), else_=status)
             res = await db.execute(update(WorkflowRun).where(WorkflowRun.id == run_id, WorkflowRun.owner == self.owner,
                                                              WorkflowRun.status.in_(['RUNNING', 'CANCELLING']))
-                                   .values(status=status, error=error, active_robot_id=None, completed_at=datetime.utcnow()))
+                                   .values(status=terminal, error=error, active_robot_id=None, completed_at=datetime.utcnow()))
+            if run is not None and res.rowcount:
+                await db.refresh(run)
+                status = run.status
             await db.commit()
         if getattr(res, 'rowcount', 0) and run is not None:
             level = 'ERROR' if status == 'FAILED' else ('WARNING' if status == 'CANCELLED' else 'INFO')
@@ -1026,6 +1137,7 @@ class WorkflowRuntime:
                             event = json.loads(line)
                             offset = stream.tell()
                             run.events = [*(run.events or [])[-99:], event]
+                            run.payload = {**advance_checkpoint(run.payload, event), "event_offset": offset}
                             run.current_step_index = event.get('step_index', run.current_step_index)
                             run.round_index = event.get('round_index', run.round_index)
                             item['phase'] = run_phase(item.get('phase'), event['type'])

@@ -39,6 +39,7 @@ Type=simple
 User=root
 WorkingDirectory=$ROBOT_DIR
 Environment=PYTHONUNBUFFERED=1
+EnvironmentFile=-/etc/hcrobot/wifi.env
 ExecStart=/usr/bin/python3 $SCRIPT_PATH --interval 15 --fail-threshold 3 --cooldown 300 $MODE
 Restart=always
 RestartSec=5

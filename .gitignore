@@ -67,7 +67,11 @@ robot/tests/*
 !robot/tests/test_person_vision.py
 !robot/tests/test_pi_guest_detection.py
 !robot/tests/test_pi_network_status.py
+!robot/tests/test_pi_eco.py
+!robot/tests/test_pi_route_avoidance.py
 !robot/tests/test_wifi_roaming.py
+!robot/tests/test_wifi_heatmap.py
+!robot/tests/test_wifi_watchdog.py
 *.log
 **/*.log
 scratch/
@@ -153,6 +157,7 @@ pnpm-debug.log*
 **/*.spec.tsx
 !frontend/src/services/robotMotion.test.js
 !frontend/src/pages/admin/tabs/RobotConnection.test.jsx
+!frontend/src/pages/admin/tabs/RobotEco.test.jsx
 
 # ==============================================================================
 # 5. Robot / ROS 2 / Hardware / RPLiDAR SDK / AI Models

@@ -18,6 +18,17 @@ const extra = sample({ ssid, bssid, packet_loss_percent: 0, gateway_samples: 12,
 const live = robotConnection({ ...options, extra });
 
 describe('Physical map network telemetry', () => {
+  it('does not use measurements from a different BSSID on the same network', () => {
+    const newAp = 'aa:01:02:03:04:06';
+    const state = sample({ ...extra.data, backend: false, pi_mqtt: true, limited: true });
+    const current = robotConnection({ ...options, extra: state });
+    expect(current).toMatchObject({ internet: true, backend: false, piMqtt: true, mqttConnected: true });
+    expect(renderToStaticMarkup(<ConnectionNotice vi connection={current} />)).toContain('backend');
+    const hardware = sample({ ...data, devices: [pi, { ...wifi, bssid: newAp }] });
+    expect(robotConnection({ ...options, hardware, extra: state })).toMatchObject({
+      bssid: newAp, internet: null, backend: null, piMqtt: null, limited: null, packetLoss: null,
+    });
+  });
   it('distinguishes limited traffic, roaming deferral and stale readings', () => {
     const state = sample({ ...extra.data, limited: true, smart_roaming: true, roaming: 'deferred', last_roam: 'restored' });
     const current = robotConnection({ ...options, extra: state });

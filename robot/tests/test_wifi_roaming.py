@@ -48,6 +48,7 @@ def setup(monkeypatch, tmp_path):
     monkeypatch.setattr(wifi, "link", lambda iface: state.current)
     monkeypatch.setattr(wifi, "iw", lambda *a: SCAN)
     monkeypatch.setattr(wifi, "has_internet", lambda: state.internet)
+    monkeypatch.setattr(wifi, "service_checks", lambda: {"backend": None, "pi_mqtt": True})
     monkeypatch.setattr(wifi, "is_manual_switch_active", lambda: state.manual)
     monkeypatch.setattr(wifi, "robot_idle", lambda: state.idle)
     monkeypatch.setattr(wifi, "run_nmcli", nmcli)
@@ -82,6 +83,22 @@ def test_rolls_back_unusable_ap_and_checks_result(setup):
     status = setup.tick(8)
     assert status["last_roam"] == "restored"
     assert [c[-1] for c in setup.switches()] == [NEW, OLD]
+
+
+@pytest.mark.parametrize("backend,mqtt", [(True, False), (False, True)])
+def test_roam_rejects_service_loss(setup, monkeypatch, backend, mqtt):
+    monkeypatch.setattr(wifi, "service_checks", lambda: {"backend": backend, "pi_mqtt": mqtt})
+    setup.tick(0)
+    assert setup.tick(8)["last_roam"] == "restored"
+    assert [c[-1] for c in setup.switches()] == [NEW, OLD]
+
+
+def test_new_access_point_resets_link_limit_and_outcome(setup):
+    setup.tick(0)
+    assert setup.tick(2)["limited"]
+    setup.current = BETTER
+    status = setup.tick(4)
+    assert status["bssid"] == NEW and not status["limited"] and status["last_roam"] is None
 
 
 @pytest.mark.parametrize("reason", ["manual", "moving", "pinned", "disabled", "no_signal", "recovered"])

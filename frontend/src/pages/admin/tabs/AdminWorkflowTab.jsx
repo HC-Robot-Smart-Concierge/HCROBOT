@@ -3,6 +3,7 @@ import { Pagination } from '../../../components/common/Pagination';
 import { useTemporaryNotification } from '../../../hooks/useTemporaryNotification';
 import React, { useState, useEffect, useMemo, useRef, lazy, Suspense } from 'react';
 import { useAppDialog } from '../../../context/AppDialogContext';
+import { WorkflowLaunchDialog } from './WorkflowPreflight';
 import { Edit3, Trash2, Power } from 'lucide-react';
 import {
   fetchWorkflows,
@@ -57,6 +58,7 @@ const triggerLabels = {
 
 export const AdminWorkflowTab = () => {
   const askDialog = useAppDialog();
+  const [review, setReview] = useState(null);
   const rc = useRobotControlText();
   const { language } = useLanguage();
   const vi = language === 'VI';
@@ -243,15 +245,20 @@ export const AdminWorkflowTab = () => {
     showNotification(rc('Guest scenario saved.'));
   };
 
-  const handleDispatchToRobot = async (wf) => {
+  const handleDispatchToRobot = async (wf, reviewed = false, resumeFrom, revision) => {
     if (!hasRunConfiguration(wf)) return;
+    if (!reviewed && wf.execution_config?.execution_mode === 'ROBOT') {
+      setReview(wf);
+      return;
+    }
     try {
       const targetRobotId = wf.execution_config?.robot_id || 'RC-001';
-      const result = await executeWorkflow(wf.id, { robot_id: targetRobotId });
+      const result = await executeWorkflow(wf.id, { robot_id: targetRobotId, resume_from: resumeFrom, review_revision: revision });
       currentWorkflows.refresh();
       if (result.run_id) setStartedRunId(result.run_id);
       showNotification(result.message || (vi ? 'Đã gửi workflow.' : 'Workflow dispatched.'));
     } catch (err) {
+      if (reviewed) throw err;
       showNotification(`${vi ? 'Không gửi được workflow' : 'Could not dispatch workflow'}: ${err.message}`);
     }
   };
@@ -289,6 +296,8 @@ export const AdminWorkflowTab = () => {
       style={{ color: '#252823' }}
     >
       <ToastNotification message={notification} onClose={dismissToast} />
+      {review && <WorkflowLaunchDialog vi={vi} workflow={review} onClose={() => setReview(null)}
+        onStart={(resumeFrom, revision) => handleDispatchToRobot(review, true, resumeFrom, revision)} />}
 
       <div
         className="px-3 sm:px-5 py-2 border-b flex flex-wrap items-center justify-between gap-2 shrink-0 select-none"

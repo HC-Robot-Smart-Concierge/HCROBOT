@@ -347,6 +347,7 @@ export function useRobotEscort(enabled, sessionId, onStatusSpeech, onListen, cac
         if (!run?.status) throw new Error('Missing escort status');
         failures = 0;
         missingCount = 0;
+        setUnverified(null);
         setReconnecting(false);
         const status = escortRunStatus(run);
         setActiveStatus(status);
@@ -420,12 +421,15 @@ export function useRobotEscort(enabled, sessionId, onStatusSpeech, onListen, cac
       } catch (error) {
         if (controller.signal.aborted) return;
         failures++;
-        if (error.status === 404) missingCount++;
+        missingCount = error.status === 404 ? missingCount + 1 : 0;
+        // A lost status invalidates follow-up choices, never the trip or its stop control.
+        updatePending(null);
+        awaitingPlace.current = null;
+        restroomChoices.current = null;
+        followup.current = null;
         if (statusDecision(error.status, missingCount, Date.now() - since) !== 'retry') {
-          setUnverified(active.en ? 'Unable to verify the trip. Please check the robot.'
-            : 'Chưa xác minh được chuyến đi. Vui lòng kiểm tra robot.');
-          finish();
-          return;
+          setUnverified(active.en ? 'Trip unverified. Please ask staff to check the robot.'
+            : 'Chưa xác minh được chuyến đi. Vui lòng nhờ nhân viên kiểm tra robot.');
         }
         setReconnecting(true);
       } finally {
@@ -556,7 +560,7 @@ export function useRobotEscort(enabled, sessionId, onStatusSpeech, onListen, cac
     if (reply === 'cancel') {
       discardPending();
       if (active) {
-        if (activeStatus === 'RETURNING') {
+        if (!reconnecting && activeStatus === 'RETURNING') {
           return answer('Dạ, em đang quay lại tuyến tuần tra ạ.', 'I am returning to my patrol route.');
         }
         try {
@@ -651,6 +655,5 @@ export function useRobotEscort(enabled, sessionId, onStatusSpeech, onListen, cac
     awaitingPlace.current = null;
   };
   return { consume, resolveWaypoint, lookupRestroom, cancel, discardPending, context, askDestination,
-    arrivalTurn, atDestination, active, activeStatus, reconnecting, stopState, unverified,
-    dismissWarning: () => setUnverified(null) };
+    arrivalTurn, atDestination, active, activeStatus, reconnecting, stopState, unverified };
 }

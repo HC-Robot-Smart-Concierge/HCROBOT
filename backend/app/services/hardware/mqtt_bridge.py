@@ -79,6 +79,7 @@ class _RobotMQTTState:
     last_error_source: Optional[str] = None
     last_error_stage: Optional[str] = None
     latest_alert: Optional[dict[str, Any]] = None
+    last_route_obstacle: Optional[str] = None
 
     def ack_timed_out(self, now: float) -> bool:
         return self.last_ack_timeout_at > self.last_ack_at and now - self.last_ack_timeout_at <= 15
@@ -411,7 +412,27 @@ class BackendMQTTBridge:
                     return
                 state.mission_status = payload
                 state.mission_at = now_mono
-            return
+                # The Pi repeats its current state every second, including after
+                # Wi-Fi returns. Forward a persistent blockage once, even when
+                # it began offline. Never forward a transient stop or a replay.
+                avoidance = payload.get("avoidance")
+                if (payload.get("state") != "RUNNING" or not isinstance(avoidance, dict)
+                        or avoidance.get("phase") != "waiting"):
+                    return
+                obstacle = avoidance.get("obstacle_id")
+                if not isinstance(obstacle, str) or not obstacle or obstacle == state.last_route_obstacle:
+                    return
+                state.last_route_obstacle = obstacle
+            pose = payload.get("pose")
+            position = dict(x=pose[0], y=pose[1]) if isinstance(pose, list) and len(pose) == 3 else None
+            progress = payload.get("progress") or {}
+            # Reuse the normal stuck-alert callback and notification cooldown.
+            suffix = "alert"
+            payload = dict(alert_type="stuck", source="pi5_nav", robot_id=rid, ts=stamp,
+                           reason="Pi chưa tìm được đường tránh vật cản. Xe đang dừng chờ, cần kiểm tra tuyến.",
+                           pose=position, location=payload.get("map_id"),
+                           details=dict(mission_id=payload.get("mission_id"), progress=progress,
+                                        obstacle_id=obstacle, elapsed_sec=avoidance.get("elapsed_sec")))
 
         if suffix == "status":
             is_online = bool(payload.get("online"))
@@ -921,7 +942,7 @@ class BackendMQTTBridge:
         }
         try:
             suffix = "cmd/system"
-            if action in ("navigate_endpoint", "follow_route", "sync_map", "activate_map", "set_controller"):
+            if action in ("navigate_endpoint", "follow_route", "resume_route", "sync_map", "activate_map", "set_controller"):
                 suffix = "cmd/mission"
             elif action == "wifi_radio":
                 suffix = "cmd/wifi"

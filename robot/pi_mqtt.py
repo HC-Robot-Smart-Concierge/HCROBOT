@@ -110,6 +110,10 @@ class PiServiceClient(MotionPublisher):
                 self._waiting.pop(cmd_id, None)
 
     @property
+    def eco_active(self):
+        return bool(self._video_link and self._video_link[3] and time.monotonic() - self._video_link[1] <= 4)
+
+    @property
     def video_limited(self):
         # A standalone camera can run without the motion service. Once connected,
         # keep the stream small if the local broker or motion service disappears.
@@ -127,7 +131,7 @@ class PiServiceClient(MotionPublisher):
                 if (isinstance(weak, bool) and abs(time.time() - ts) <= 3
                         and (self._video_link is None or ts >= self._video_link[2]
                              or time.monotonic() - self._video_link[1] > 4)):
-                    self._video_link = (weak, time.monotonic(), ts)
+                    self._video_link = (weak, time.monotonic(), ts, payload.get("eco_active") is True)
             except (ValueError, KeyError, TypeError, OverflowError):
                 pass
             return

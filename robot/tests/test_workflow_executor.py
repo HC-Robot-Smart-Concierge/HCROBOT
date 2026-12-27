@@ -100,6 +100,38 @@ def route_steps():
     }} for i, (x, y) in enumerate([(1, 1), (2, 1), (2, 2)])]
 
 
+def test_checkpoint_enters_only_the_unfinished_suffix_and_preserves_round(worker):
+    worker.plan = {'steps': route_steps(), 'config': {'repeat_mode': 'COUNT', 'repeat_count': 2, 'interval_seconds': 0},
+                   'resume': {'run_id': 'previous', 'round': 1, 'index': 1}}
+    worker.execute()
+    worker.route_client.send_goal_async.assert_called_once()
+    goal = worker.route_client.send_goal_async.call_args.args[0]
+    assert [(p.pose.position.x, p.pose.position.y) for p in goal.poses] == [(2, 1), (2, 2)]
+    assert worker.round == 2
+    assert [c.args[0] for c in worker.emit.call_args_list].count('STEP_COMPLETED') == 2
+
+
+def test_checkpoint_corrupt_index_cannot_issue_goal(worker):
+    worker.plan = {'steps': route_steps(), 'config': {'repeat_mode': 'COUNT', 'repeat_count': 1},
+                   'resume': {'round': 0, 'index': -1}}
+    with pytest.raises(RuntimeError, match='Mốc'):
+        worker.execute()
+    worker.route_client.send_goal_async.assert_not_called()
+
+
+def test_checkpoint_rejoins_only_the_interrupted_drawn_segment(worker):
+    enable_drawn_mode(worker)
+    worker.plan = {'steps': route_steps(), 'config': {'repeat_mode': 'COUNT', 'repeat_count': 1},
+                   'resume': {'run_id': 'previous', 'round': 0, 'index': 1, 'tracking': True}}
+    worker._route_robot_xy.return_value = (2.05, 1.6)
+    worker._send_follow_path = Mock(side_effect=worker.cancel_exception())
+    with pytest.raises(worker.cancel_exception):
+        worker.execute()
+    samples = worker._send_follow_path.call_args.args[0]
+    assert (samples[0][:2], samples[-1][:2]) == ((2, 1.6), (2, 2))
+    assert not worker.route_rejoining
+
+
 def test_route_uses_one_through_poses_action_without_stop_or_individual_move(worker):
     worker.plan = {'steps': route_steps(), 'config': {'repeat_mode': 'COUNT', 'repeat_count': 1, 'interval_seconds': 0}}
     worker.execute()

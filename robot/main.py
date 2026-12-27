@@ -12,10 +12,12 @@ from typing import Any
 from motor_controller import MotorController, get_char, load_config
 from obstacle_safety import ObstacleSafetyController, classify_wheel_motion
 from ultrasonic_serial import UltrasonicSerialReader
+from scripts.pi_eco import EcoController
 
 
 logger = logging.getLogger("RobotMain")
 _instance_lock_file: Any = None
+eco = EcoController()
 
 
 def start_camera_stream(device=None, width=640, height=480, fps=15, port=8554, jpeg_quality=78):
@@ -37,6 +39,7 @@ def start_camera_stream(device=None, width=640, height=480, fps=15, port=8554, j
             device=device,
             jpeg_quality=jpeg_quality,
         )
+        broadcaster.eco = eco
         broadcaster.start()
         cam_module.camera_broadcaster = broadcaster
         cam_module.camera_backend = broadcaster.backend
@@ -72,6 +75,7 @@ def start_mqtt_bridge(safety, reader, robot_cfg, *, local_only=False):
         bridge = PiMQTTBridge(
             safety=safety,
             local_only=local_only,
+            eco=eco if slam_core is not None and not local_only else None,
             job_cancelled=slam_core._job_cancel.is_set if slam_core is not None else None,
             sensor_reader=reader,
             estop_path=Path(__file__).resolve().with_name(".motion_estop"),

@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import math
 import re
 import time
 from urllib.parse import urljoin
@@ -23,6 +24,7 @@ from app.repositories import MapRepository, WorkflowRepository, get_map_reposito
 from app.schemas.workflow import WorkflowRoute
 from app.services.physical_route_geometry import route_keepout_overlap, validate_route_wall_clearance
 from app.services.zone_geometry import point_in_zone
+from app.services.workflow_preflight import check, report, robot_checks
 from .shared import TAG_OPS
 
 router = APIRouter(route_class=RouteInterceptor)
@@ -58,6 +60,7 @@ class RouteMission(PiMissionRequest):
     route_id: str = Field(min_length=1, max_length=160)
     route: WorkflowRoute
     repeat_count: int = Field(ge=1, le=100, strict=True)
+    resume_from: Optional[str] = Field(default=None, pattern=r"^[a-f0-9]{32}$")
 
 
 def _pi_profile(robot_id: str) -> bool:
@@ -90,10 +93,43 @@ def _confirmed_command(action, payload=None):
     return {"confirmed": True, "detail": ack.get("detail")}
 
 
-def _mission_context(task: PiMissionRequest):
+class EcoRequest(BaseModel):
+    robot_id: str = Field(min_length=1, max_length=128)
+    mode: Literal["auto", "eco", "normal"]
+
+
+def _eco_state(robot_id):
+    # Never let the dashboard's fallback to the only online robot retarget a command.
+    if not robot_id or robot_id != (pi_sync.profile or "RC-001"):
+        return None
+    status = mqtt_bridge.get_status()
+    if (status.get("robot_online") is not True or status.get("broker_connected") is not True
+            or status.get("robot_id") != mqtt_bridge.robot_id):
+        return None
+    eco = (mqtt_bridge.get_latest_hardware(max_age_sec=6) or {}).get("eco")
+    if (not isinstance(eco, dict) or eco.get("robot_id") != mqtt_bridge.robot_id
+            or eco.get("mode") not in ("auto", "eco", "normal")
+            or not isinstance(eco.get("active"), bool)
+            or type(eco.get("sampled_at")) not in (float, int)
+            or not -2 <= time.time() - eco["sampled_at"] <= 10):
+        return None
+    return {**eco, "profile": robot_id}
+
+
+@router.post("/robot/eco-mode", tags=TAG_OPS, dependencies=[Depends(require_admin_fast)])
+def set_robot_eco_mode(request: EcoRequest):
+    if _eco_state(request.robot_id) is None:
+        raise HTTPException(409, "Chưa có dữ liệu tiết kiệm mới từ đúng Pi. Kiểm tra kết nối và phiên bản Pi.")
+    result = _confirmed_command("set_eco_mode", {"mode": request.mode})
+    if result["detail"] != f"eco_mode:{request.mode}":
+        raise HTTPException(502, "Pi chưa xác nhận đúng chế độ đã chọn.")
+    return {"confirmed": True, "mode": request.mode, "robot_id": request.robot_id}
+
+
+def _mission_context(task: PiMissionRequest, snapshot=None):
     if not _pi_profile(task.robot_id):
         raise HTTPException(409, "Robot chưa cấu hình tự hành trên Pi.")
-    status = mqtt_bridge.get_mission_status()
+    status = snapshot if snapshot is not None else mqtt_bridge.get_mission_status()
     if not status["online"] or not status.get("session"):
         raise HTTPException(503, "Chưa kết nối bộ điều khiển cục bộ trên Pi.")
     sync = status.get("map_sync") or {}
@@ -137,12 +173,11 @@ async def send_robot_mission(task: EndpointMission, repo: MapRepository = Depend
     return await _dispatch_mission(task, "navigate_endpoint", payload)
 
 
-@router.post("/robot/mission/route", tags=TAG_OPS, dependencies=[Depends(require_admin_fast)])
-async def send_robot_route(task: RouteMission, repo: WorkflowRepository = Depends(get_workflow_repository)):
+async def _validated_route(task: RouteMission, repo, snapshot):
     from app.services.hardware.ros2_runtime_service import ros2_runtime_service
 
     # Pin the motor session before doing any asynchronous checks. A STOP invalidates it.
-    context = await asyncio.to_thread(_mission_context, task)
+    context = await asyncio.to_thread(_mission_context, task, snapshot)
     saved = await repo.get_by_id(task.route_id)
     raw = (saved.execution_config or {}).get("route") if saved and saved.is_active else None
     if not raw or task.route.map_id != task.map_id or WorkflowRoute.model_validate(raw) != task.route:
@@ -158,9 +193,72 @@ async def send_robot_route(task: RouteMission, repo: WorkflowRepository = Depend
                                 ros2_runtime_service.maps_dir / f"{task.map_id}.yaml")
     except (OSError, ValueError) as exc:
         raise HTTPException(409, str(exc)) from exc
-    payload = task.model_dump(exclude={"robot_id", "route"})
+    payload = task.model_dump(exclude={"robot_id", "route"}, exclude_none=True)
     payload.update(context, points=[p.model_dump(include={"x", "y", "yaw"}) for p in points])
-    return await _dispatch_mission(task, "follow_route", payload)
+    return payload
+
+
+def _route_cursor(snapshot, payload):
+    if snapshot.get("state") != "INTERRUPTED" or snapshot.get("route_recovery") is not True:
+        return None
+    target = snapshot.get("target") or {}
+    if any(target.get(k) != payload[k] for k in ("route_id", "map_id", "map_version", "points", "repeat_count")):
+        return None
+    progress = snapshot.get("progress") or {}
+    index, lap = progress.get("point_index"), progress.get("lap")
+    if (not snapshot.get("mission_id") or type(index) is not int or not 0 <= index < len(payload["points"])
+            or type(lap) is not int or not 1 <= lap <= payload["repeat_count"]):
+        return None
+    anchor = index if progress.get("rejoining") else max(0, index - 1)
+    if anchor >= len(payload["points"]) - 1:
+        return None
+    return dict(run_id=snapshot["mission_id"], index=anchor, round=lap - 1, total=len(payload["points"]),
+                title=f"Điểm vào lại tuyến {anchor + 1}", type="ROUTE", at=snapshot.get("updated"))
+
+
+async def _route_report(task, repo):
+    from app.services.workflow_runtime import workflow_runtime
+    snapshot = mqtt_bridge.get_mission_status()
+    try:
+        payload = await _validated_route(task, repo, snapshot)
+    except HTTPException as exc:
+        return report([check("plan", False, exc.detail)]), None
+    checks = robot_checks(mqtt_bridge, task.robot_id, "pi")
+    busy = (await workflow_runtime.current_workflows(robot_id=task.robot_id)).get("robot")
+    sync = snapshot.get("map_sync") or {}
+    stopped = (not busy and snapshot.get("state") not in ("RUNNING", "STARTING")
+               and sync.get("stationary") is True and sync.get("controller") == "pi")
+    blocked = snapshot.get("blocked")
+    pose = snapshot.get("pose")
+    located = (isinstance(pose, list) and len(pose) == 3
+               and all(type(x) in (int, float) and math.isfinite(x) for x in pose))
+    checks.extend([
+        check("available", stopped, "Pi đã xác nhận xe trống và đứng yên" if stopped else
+              "Chờ Pi xác nhận xe đã dừng, không có nhiệm vụ khác."),
+        check("map", True, f"Bản đồ {task.map_id} và các lớp vùng đã đồng bộ"),
+        check("plan", True, "Tuyến đã lưu, tường và vùng an toàn hợp lệ"),
+        check("navigation", not blocked and located,
+              "Nav2, định vị, LiDAR và encoder sẵn sàng" if not blocked and located
+              else f"Kiểm tra định vị và cảm biến Pi ({blocked or 'not_localized'})."),
+    ])
+    cursor = _route_cursor(snapshot, payload)
+    if task.resume_from and (not cursor or cursor["run_id"] != task.resume_from):
+        checks.append(check("resume", False, "Mốc trên Pi đã thay đổi, kiểm tra lại tuyến và số vòng."))
+    return report(checks, cursor), payload
+
+
+@router.post("/robot/mission/route/preflight", tags=TAG_OPS, dependencies=[Depends(require_admin_fast)])
+async def preflight_robot_route(task: RouteMission, repo: WorkflowRepository = Depends(get_workflow_repository)):
+    result, _ = await _route_report(task, repo)
+    return result
+
+
+@router.post("/robot/mission/route", tags=TAG_OPS, dependencies=[Depends(require_admin_fast)])
+async def send_robot_route(task: RouteMission, repo: WorkflowRepository = Depends(get_workflow_repository)):
+    result, payload = await _route_report(task, repo)
+    if not result["ready"]:
+        raise HTTPException(409, next(c["message"] for c in result["checks"] if c["level"] == "block"))
+    return await _dispatch_mission(task, "resume_route" if task.resume_from else "follow_route", payload)
 
 
 @router.post("/robot/mission/stop", tags=TAG_OPS, dependencies=[Depends(require_admin_fast)])
@@ -462,6 +560,7 @@ async def get_robot_hardware_status(
     api_port: int = 8000,
     camera_port: int = 8554,
     robot_id: Optional[str] = None,
+    eco_profile: Optional[str] = None,
 ):
     """Kiểm tra song song Pi 5 (LiDAR, ESP32, Sonar/IMU/Encoder, Motor, Power) và Camera Stream, kèm đo RTT."""
     host = (target_ip or "").strip() or _default_pi5_host()
@@ -889,6 +988,7 @@ async def get_robot_hardware_status(
         "degraded_count": degraded_count,
         "total_count": total_count,
         "mqtt": mqtt_status,
+        "eco": _eco_state(eco_profile or robot_id),
         "devices": devices,
     }
 

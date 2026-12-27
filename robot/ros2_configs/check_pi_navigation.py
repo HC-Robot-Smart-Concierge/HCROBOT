@@ -67,6 +67,7 @@ def main():
             grid.info.resolution = 1.0
             grid.data = [0, 0, -1, 100]
             node.on_speed_mask(grid)
+            runner.nav.static(grid)
             runner.nav.mask(grid)
             runner.nav.cost(grid)
             assert runner.nav.target_blocked({"x": 1.5, "y": 1.5})
@@ -74,7 +75,9 @@ def main():
             node.has_prev_encoder_ticks = node.pi_ws_connected = True
             node.encoder_guard.clean_samples = 10
             node.last_scan_points = 100
-            node.pi_status = {"nav_session": "test", "sonar_age": 0.01}
+            node.pi_status = {"nav_session": "test", "controller": "pi", "sonar_age": 0.01,
+                              "sonar": {"front": 150, "left": 70, "right": 70, "rear": 80},
+                              "thresholds": {"forward": 45, "left": 18, "right": 18, "turn_clearance": 25}}
             deadline = time.monotonic() + 8
             sent = False
             while runner.latest["state"] != "SUCCEEDED":
@@ -115,6 +118,7 @@ def main():
             sent = False
             while runner.latest.get("mission_id") != route_id or runner.latest["state"] != "SUCCEEDED":
                 now = time.monotonic()
+                node.pi_motion = ("stop", now)
                 assert now < deadline, runner.latest
                 node.last_encoder_time = node.last_scan_time = node.pi_status_time = now
                 runner.nav.cost(grid)

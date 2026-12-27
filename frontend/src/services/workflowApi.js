@@ -168,6 +168,19 @@ export async function deleteWorkflow(workflowId) {
 /**
  * Execute or test-run a workflow
  */
+export async function checkWorkflowRun({ workflowId, ...task }, signal) {
+  const path = workflowId ? `/workflows/${encodeURIComponent(workflowId)}/preflight`
+    : '/operations/robot/mission/route/preflight';
+  const res = await fetch(API_BASE + path, {
+    method: 'POST', signal, cache: 'no-store',
+    headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+    body: JSON.stringify(workflowId ? task : { ...task, mission_id: Array.from(crypto.getRandomValues(new Uint8Array(16)),
+      byte => byte.toString(16).padStart(2, '0')).join('') }),
+  });
+  if (!res.ok) throw await errorFromResponse(res, 'Không kiểm tra được điều kiện chạy.');
+  return res.json();
+}
+
 export async function executeWorkflow(workflowId, payload = {}) {
   const res = await fetch(`${API_BASE}/workflows/${workflowId}/execute`, {
     method: 'POST',

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { WorkflowLaunchDialog } from '../WorkflowPreflight';
 import {
   isPolygonZone,
   translateZone,
@@ -1772,8 +1773,13 @@ export const WorkflowSimulatorStudio = ({
     handleNavigateToGoal(meter.x, meter.y, `${meter.x}m, ${meter.y}m`);
   };
 
+  const [review, setReview] = useState(null);
   const handleDispatchToRobot = async () => {
     if (isGuestDemo) return;
+    if (activeWorkflow?.execution_config?.execution_mode === 'ROBOT') {
+      setReview(activeWorkflow);
+      return;
+    }
     try {
       await executeWorkflow(selectedWorkflowId);
       onNotify(rc('Workflow sent to the robot'), 'success');
@@ -1788,6 +1794,12 @@ export const WorkflowSimulatorStudio = ({
 
   return (
     <div className="flex flex-col h-full w-full overflow-hidden select-none" style={{ backgroundColor: '#FAF6EB' }}>
+      {review && <WorkflowLaunchDialog vi={language === 'VI'} workflow={review} onClose={() => setReview(null)}
+        onStart={async (resumeFrom, revision) => {
+          await executeWorkflow(review.id, { robot_id: review.execution_config.robot_id, resume_from: resumeFrom, review_revision: revision });
+          onNotify(rc('Workflow sent to the robot'), 'success');
+          onClose?.();
+        }} />}
       {/* THANH DIEU KHIEN CHINH - Gọn gàng, phân nhóm trực quan chuẩn UX */}
       <div
         className="relative z-20 min-h-14 px-3 sm:px-5 py-2 border-b flex flex-wrap items-center justify-between gap-2 shrink-0 select-none"

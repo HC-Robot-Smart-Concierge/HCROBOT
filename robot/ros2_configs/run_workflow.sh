@@ -8,13 +8,15 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 if [[ "${1:-}" == "--probe-localization" ]]; then
     # A worker may share a database with a machine running Navigation. Probe the
     # same ROS graph this script will run on, using only new publications.
-    python3 - "$SCRIPT_DIR" <<'PY'
+    python3 - "$SCRIPT_DIR" "${2:-}" <<'PY'
 import json
+import os
 import sys
 import time
 
 import rclpy
-from nav2_msgs.action import NavigateToPose
+from nav2_msgs.action import FollowPath, NavigateThroughPoses, NavigateToPose
+from nav_msgs.msg import OccupancyGrid
 from rclpy.action import ActionClient
 from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy
 from std_msgs.msg import String
@@ -34,11 +36,21 @@ def receive(topic, msg):
     if isinstance(data, dict):
         samples[topic] = (data, time.monotonic())
 
+def receive_costmap(msg):
+    if msg.header.frame_id.lstrip('/') == 'map' and msg.data:
+        samples['costmap'] = time.monotonic()
+
 try:
     qos = QoSProfile(depth=1, durability=DurabilityPolicy.VOLATILE, reliability=ReliabilityPolicy.RELIABLE)
     node.create_subscription(String, '/localization/state', lambda msg: receive('localization', msg), qos)
     node.create_subscription(String, '/robot/sensor_health', lambda msg: receive('health', msg), 10)
+    node.create_subscription(OccupancyGrid, '/global_costmap/costmap', receive_costmap, qos)
     nav = ActionClient(node, NavigateToPose, '/navigate_to_pose')
+    route = None
+    if sys.argv[2] == '--route':
+        route = (ActionClient(node, NavigateThroughPoses, '/navigate_through_poses')
+                 if os.getenv('HCROBOT_ROUTE_MODE', 'drawn').strip().lower() == 'planner'
+                 else ActionClient(node, FollowPath, '/follow_path'))
     deadline = time.monotonic() + 4.0
     while time.monotonic() < deadline:
         rclpy.spin_once(node, timeout_sec=0.2)
@@ -46,6 +58,8 @@ try:
         health, health_at = samples.get('health', ({}, 0))
         map_name = localization.get('map')
         if (isinstance(map_name, str) and map_name.strip() and nav.server_is_ready()
+                and (route is None or route.server_is_ready())
+                and time.monotonic() - samples.get('costmap', float('-inf')) <= 3
                 and not readiness_reason(localization, loc_at, health, health_at, map_name, time.monotonic())):
             print('HCROBOT_READY_MAP=' + map_name.strip(), flush=True)
             break

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
-import { Bot, ChevronDown, Gauge, Layers, LocateFixed, Map as MapIcon, Square, Workflow } from 'lucide-react';
+import { Bot, ChevronDown, Gauge, Layers, LocateFixed, Map as MapIcon, Square, Workflow, X } from 'lucide-react';
 import { SCHEMATIC_ANNOTATIONS } from './physicalMapSchematicAnnotations';
+import { ConnectionButton } from './RobotConnection';
 import './physical-map.css';
 
 const statusLabels = {
@@ -15,13 +16,15 @@ const statusLabels = {
 
 export function PhysicalMapToolbar({
   vi, name, robotId, status, speed, heading, showLegend, workflowOpen, onWorkflow, onSystem,
-  onFocusRobot, navigating, onStop,
+  onFocusRobot, navigating, onStop, piNav = false,
+  connection, networkOpen, networkTrigger, onNetwork,
 }) {
   const legend = useRef(null);
   const text = (vn, en) => vi ? vn : en;
-  const label = text(...statusLabels[status]);
+  const label = piNav && status === 'offline' ? text('Mất kết nối Pi', 'Pi offline') : text(...statusLabels[status]);
   const focus = text('Tìm robot trên bản đồ', 'Locate robot on map');
   const library = text('Thư viện workflow', 'Workflow library');
+  const libraryAction = workflowOpen ? text('Đóng thư viện workflow', 'Close workflow library') : library;
   const system = text('Hệ thống & Định vị', 'System & Localization');
   const legendTitle = text('Chú thích bản đồ', 'Map legend');
   useEffect(() => {
@@ -40,8 +43,10 @@ export function PhysicalMapToolbar({
   return (
     <div className="pm-toolbar">
       <button type="button" className="pm-primary" onClick={onWorkflow} aria-expanded={workflowOpen}
-        aria-label={library} title={library}>
-        <Workflow size={17} /><span className="pm-label">{library}</span><span className="pm-short">Workflow</span>
+        aria-label={libraryAction} title={libraryAction} aria-haspopup="dialog">
+        {workflowOpen ? <X size={17} /> : <Workflow size={17} />}
+        <span className="pm-label">{library}</span>
+        <span className="pm-short">Workflow</span>
       </button>
       <button type="button" className="pm-map" title={name + ' · ' + system} onClick={onSystem}>
         <MapIcon size={16} /><span className="truncate">{name}</span><ChevronDown size={14} />
@@ -68,6 +73,8 @@ export function PhysicalMapToolbar({
           <Bot size={17} /><span className="pm-robot-id">{robotId}</span>
           <span className="pm-state">{label}</span>
         </button>
+        {connection && <ConnectionButton connection={connection} vi={vi} expanded={networkOpen}
+          buttonRef={networkTrigger} onClick={onNetwork} />}
         <span className="pm-speed" title={text('Tốc độ xe', 'Vehicle speed')}>
           <Gauge size={16} />{speed == null ? '—' : Math.abs(speed).toFixed(2)} <small>m/s</small>
         </span>

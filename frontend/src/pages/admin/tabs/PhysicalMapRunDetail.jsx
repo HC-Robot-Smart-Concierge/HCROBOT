@@ -45,10 +45,10 @@ export function PhysicalMapRunDetail({ workflow, current, screenOnly, routes, wa
     document.getElementById(`${id}-${next}`)?.focus();
   };
 
-  return <section aria-labelledby={`${id}-heading`} className="rounded-xl border border-[#D3BF9C] bg-white p-4">
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <h3 id={`${id}-heading`} className="text-sm font-bold text-stone-800">{vi ? 'Chi tiết lượt chạy' : 'Run details'}</h3>
-      <div role="tablist" aria-labelledby={`${id}-heading`} className="inline-flex max-w-full flex-wrap rounded-lg border border-[#D3BF9C] bg-stone-100 p-0.5 text-xs font-semibold">
+  return <section aria-labelledby={`${id}-heading`}>
+    <div>
+      <h3 id={`${id}-heading`} className="sr-only">{vi ? 'Chi tiết lượt chạy' : 'Run details'}</h3>
+      <div role="tablist" aria-labelledby={`${id}-heading`} className="grid grid-cols-3 gap-1 rounded-lg bg-[#f3f3ef] p-1 text-xs font-semibold">
         {tabs.map(([key, label]) => {
           const selected = activeTab === key;
           return <button key={key} id={`${id}-${key}`} type="button" role="tab" aria-selected={selected}

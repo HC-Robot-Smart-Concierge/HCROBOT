@@ -3,9 +3,12 @@ import { quickTranslateText } from '../services/aiApi';
 import { getStoredToken } from '../services/authApi';
 import { foldText } from '../utils/workflowFlow';
 import { ESCORT_SPEECH_DEFAULTS, escortSpeech, escortSpeechDraft } from '../utils/workflowSpeech';
+import { clearCompletedEscort, escortRequestWithDeadline, escortRetryDelay, readEscort, saveEscort, statusDecision } from './escortRecovery';
 
 const TERMINAL = new Set(['COMPLETED', 'FAILED', 'CANCELLED', 'SKIPPED']);
 const AT_DESTINATION = new Set(['ARRIVED', 'WAITING_RETURN']);
+// The server checks confirm_until again before starting a trip.
+const CONFIRMATION_WINDOW_MS = 45_000;
 // Offline/low latency replies. Open-ended speech goes through the contextual interpreter below.
 const CONFIRM = /^(?:(?:da|vang|u|uh|ok|okay) )?(?:co|vang|da|uh?|ok(?:ay)?|duoc|dong y|xac nhan|bat dau(?: dan duong)?|dan toi di|dan di|di (?:luon|thoi|di)|minh di thoi|yes|confirm|please do|let s go|go ahead|sounds good)$/;
 const STOP = /^(?:da )?(?:khong(?: can| can nua| di nua)?|thoi|huy|huy dan duong|dung|dung lai|dung dan duong|no(?: thanks)?|cancel|stop|stop guiding)$/;
@@ -200,6 +203,13 @@ export async function interpretEscortTurn(text, { stage, destination, signal }, 
 
 const guidanceAnswer = (en, vi, english, listen = false, activity) => ({ message: en ? english : vi, listen, activity });
 
+export function escortConfirmationPrompt({ name, en }) {
+  return guidanceAnswer(en,
+    `Quý khách muốn em dẫn đến ${name} phải không ạ? Vui lòng nói “xác nhận” để bắt đầu hoặc “hủy” để kết thúc.`,
+    `Would you like me to take you to ${name}? Please say “confirm” to start or “cancel” to finish.`,
+    true, 'GUIDANCE_CONFIRMATION');
+}
+
 export function escortSignInMessage(en) {
   return en ? 'Please sign in on this screen with the robot account to use physical guidance.'
     : 'Dạ, màn hình này cần đăng nhập bằng tài khoản robot để em có thể dẫn đường ạ.';
@@ -266,31 +276,88 @@ export function shouldAnnounceEscortStatus({ status, previousStatus, announcemen
   return true;
 }
 
-export function useRobotEscort(enabled, sessionId, onStatusSpeech, onListen) {
-  const pending = useRef(null);
+export function useRobotEscort(enabled, sessionId, onStatusSpeech, onListen, cacheKey) {
+  // Render the prompt from state, but invalidate stale touch/voice callbacks synchronously.
+  const [pending, setPending] = useState(null);
+  const pendingRef = useRef(null);
+  const updatePending = value => {
+    pendingRef.current = value;
+    setPending(value);
+  };
   const restroomChoices = useRef(null);
   const awaitingPlace = useRef(null);
   const followup = useRef(null);
   const listen = useRef(onListen);
   listen.current = onListen;
-  const [active, setActive] = useState(null);
+  const [active, setActive] = useState(() => enabled ? readEscort(cacheKey, sessionId) : null);
   const [activeStatus, setActiveStatus] = useState(null);
+  const [reconnecting, setReconnecting] = useState(Boolean(active));
+  const [stopState, setStopState] = useState(null);
+  const stopping = useRef(null);
+  const [unverified, setUnverified] = useState(null);
+  const scope = enabled ? cacheKey : null;
+  const previousScope = useRef(scope);
   const statusSpeech = useRef(onStatusSpeech);
   statusSpeech.current = onStatusSpeech;
 
   useEffect(() => {
-    if (!active) return undefined;
+    if (previousScope.current === scope) return;
+    previousScope.current = scope;
+    const saved = readEscort(scope, sessionId);
+    updatePending(null);
+    setActive(saved);
+    setActiveStatus(null);
+    setReconnecting(Boolean(saved));
+    setUnverified(null);
+  }, [scope, sessionId]);
+
+  useEffect(() => {
+    if (!pending) return;
+    const timer = setTimeout(() => {
+      if (pendingRef.current === pending) updatePending(null);
+    }, Math.max(0, pending.expiresAt - Date.now()));
+    return () => clearTimeout(timer);
+  }, [pending]);
+
+  useEffect(() => {
+    if (!active || !enabled || active.scope !== cacheKey) return undefined;
     const controller = new AbortController();
     let timer;
+    let failures = 0;
+    let missingCount = 0;
+    let polling = false;
+    const since = Date.now();
+    const finish = () => {
+      clearCompletedEscort(cacheKey, active.confirmation);
+      setActive(null);
+      setReconnecting(false);
+      setActiveStatus(null);
+      updatePending(null);
+    };
     let lastStatus;
     let arrivalHandled = false;
     let askAgain = false;
     const check = async () => {
+      if (polling || controller.signal.aborted) return;
+      polling = true;
+      clearTimeout(timer);
       try {
-        const run = await request('status', { confirmation: active.confirmation }, controller.signal);
+        const run = await escortRequestWithDeadline(request, 'status', { confirmation: active.confirmation }, controller.signal);
         if (controller.signal.aborted) return;
+        if (!run?.status) throw new Error('Missing escort status');
+        failures = 0;
+        missingCount = 0;
+        setReconnecting(false);
         const status = escortRunStatus(run);
         setActiveStatus(status);
+        if (status === 'RETURNING' || status === 'CANCELLING') setStopState(null);
+        if (status === 'WAITING_RETURN' && run.accepts_followup && followup.current !== active) {
+          // The server already started its timer. Do not replay arrival-spoken on refresh.
+          followup.current = active;
+          askAgain = true;
+          arrivalHandled = true;
+          listen.current?.(active.en);
+        }
         if (status !== lastStatus) {
           const previousStatus = lastStatus;
           lastStatus = status;
@@ -313,7 +380,7 @@ export function useRobotEscort(enabled, sessionId, onStatusSpeech, onListen) {
           if (status === 'RETURNING' || TERMINAL.has(status)) {
             if (followup.current === active) {
               followup.current = null;
-              pending.current = null;
+              updatePending(null);
               awaitingPlace.current = null;
               restroomChoices.current = null;
             }
@@ -322,9 +389,11 @@ export function useRobotEscort(enabled, sessionId, onStatusSpeech, onListen) {
             }
           }
           const message = {
-            RUNNING: active.patrolRunId ? null : escortSpeech(null, 'escort_departure_text', language, active.name),
+            RUNNING: active.patrolRunId || active.recovered ? null : escortSpeech(null, 'escort_departure_text', language, active.name),
             COMPLETED: arrival,
-            CANCELLED: en ? 'Guidance has stopped.' : 'Dạ, em đã dừng dẫn đường.',
+            CANCELLED: status === 'RETURNING'
+              ? (en ? 'I am returning to the patrol route.' : 'Em đang quay lại tuyến tuần tra ạ.')
+              : (en ? 'Guidance has stopped.' : 'Dạ, em đã dừng dẫn đường.'),
             FAILED: run.escort_result
               ? (en ? 'I could not return to the patrol route.' : 'Dạ, em chưa thể quay lại tuyến tuần tra ạ.')
               : (en ? 'I could not reach the destination.' : 'Dạ, em chưa thể đến điểm đó ạ.'),
@@ -336,7 +405,7 @@ export function useRobotEscort(enabled, sessionId, onStatusSpeech, onListen) {
           }
         }
         if (status === 'ARRIVED' && arrivalHandled && !controller.signal.aborted) {
-          await request('arrival-spoken', { confirmation: active.confirmation }, controller.signal);
+          await escortRequestWithDeadline(request, 'arrival-spoken', { confirmation: active.confirmation }, controller.signal);
           if (controller.signal.aborted) return;
           if (askAgain && followup.current !== active) {
             followup.current = active;
@@ -345,31 +414,53 @@ export function useRobotEscort(enabled, sessionId, onStatusSpeech, onListen) {
           }
         }
         if (TERMINAL.has(run.status)) {
-          setActive(null);
+          finish();
           return;
         }
       } catch (error) {
-        if (!controller.signal.aborted && [401, 403, 404, 409].includes(error.status)) {
-          setActive(null);
+        if (controller.signal.aborted) return;
+        failures++;
+        if (error.status === 404) missingCount++;
+        if (statusDecision(error.status, missingCount, Date.now() - since) !== 'retry') {
+          setUnverified(active.en ? 'Unable to verify the trip. Please check the robot.'
+            : 'Chưa xác minh được chuyến đi. Vui lòng kiểm tra robot.');
+          finish();
           return;
         }
+        setReconnecting(true);
+      } finally {
+        polling = false;
       }
-      if (!controller.signal.aborted) timer = setTimeout(check, 1200);
+      if (!controller.signal.aborted) timer = setTimeout(check, escortRetryDelay(failures));
     };
+    window.addEventListener('online', check);
     check();
     return () => {
+      window.removeEventListener('online', check);
       controller.abort();
+      stopping.current = null;
+      setStopState(null);
       if (followup.current === active) followup.current = null;
       clearTimeout(timer);
     };
-  }, [active]);
+  }, [active, cacheKey, enabled]);
 
   const cancel = async () => {
-    if (!active) return;
-    await request('cancel', { confirmation: active.confirmation });
+    if (!active || stopping.current === active) return;
+    stopping.current = active;
+    setStopState('sending');
+    try {
+      const run = await escortRequestWithDeadline(request, 'cancel', { confirmation: active.confirmation });
+      if (stopping.current === active) setStopState(run?.status ? 'sent' : 'unknown');
+    } catch (error) {
+      if (stopping.current === active) setStopState('unknown');
+      throw error;
+    } finally {
+      if (stopping.current === active) stopping.current = null;
+    }
   };
 
-  const atDestination = Boolean(active && followup.current === active && activeStatus === 'WAITING_RETURN'
+  const atDestination = Boolean(active && !reconnecting && !stopState && followup.current === active && activeStatus === 'WAITING_RETURN'
     && active.sessionId === sessionId);
   const arrivalTurn = async (processing, signal) => {
     if (!atDestination || followup.current !== active) return !atDestination;
@@ -384,7 +475,9 @@ export function useRobotEscort(enabled, sessionId, onStatusSpeech, onListen) {
     const matches = value => value && value.sessionId === sessionId && value.patrolRunId === patrolRunId
       && value.communicateStepId === communicateStepId && value.previous === (atDestination ? active : null);
     if (active && !atDestination) return { stage: 'moving' };
-    if (matches(pending.current)) return { stage: 'confirm', destination: pending.current.name };
+    if (enabled && pending === pendingRef.current && matches(pending) && Date.now() < pending.expiresAt) {
+      return { stage: 'confirm', destination: pending.name, en: pending.en };
+    }
     if (matches(awaitingPlace.current) || restroomChoices.current?.sessionId === sessionId) return { stage: 'destination' };
     return { stage: atDestination ? 'arrival' : 'request' };
   };
@@ -418,10 +511,9 @@ export function useRobotEscort(enabled, sessionId, onStatusSpeech, onListen) {
     if (result.status === 'CONFIRM') {
       restroomChoices.current = null;
       const name = spokenEscortDestination(result.name, en);
-      pending.current = { confirmation: result.confirmation, name, sessionId, en, communicateStepId, patrolRunId,
-        previous: atDestination ? active : null };
-      return answer(`Em đưa quý khách đến ${result.name} ngay bây giờ nhé?`,
-        `Shall I take you to ${name} now?`, true, 'GUIDANCE_CONFIRMATION');
+      updatePending({ confirmation: result.confirmation, name, sessionId, en, communicateStepId, patrolRunId, issuedAt: Date.now(),
+        previous: atDestination ? active : null, expiresAt: Date.now() + CONFIRMATION_WINDOW_MS });
+      return escortConfirmationPrompt({ name, en });
     }
     if (result.status === 'DIRECTORY') {
       if (!result.names.length) return answer('Tầng này chưa có điểm dẫn đường đã lưu.', 'There are no saved guidance destinations on this floor.');
@@ -453,12 +545,13 @@ export function useRobotEscort(enabled, sessionId, onStatusSpeech, onListen) {
   const consume = async (text, { en, hotelDestination, restroomLookup, signal, patrolRunId, communicateStepId, escortSettings, intent }) => {
     if (!enabled) return null;
     const { lookup, requestsEscort } = intent || escortIntent(text);
-    const current = context(patrolRunId, communicateStepId).stage === 'confirm' ? pending.current : null;
+    const current = context(patrolRunId, communicateStepId).stage === 'confirm' ? pending : null;
     const reply = intent?.reply || escortReplyIntent(text, { pending: Boolean(current), active: Boolean(active) });
     const answer = (vi, english, listen) => guidanceAnswer(current?.en ?? active?.en ?? en, vi, english, listen);
+    const expired = () => answer('Đã hết thời gian xác nhận. Quý khách vui lòng yêu cầu lại ạ.',
+      'The confirmation has expired. Please ask again.');
     if (intent?.clarify === 'confirm' && current) {
-      return guidanceAnswer(current.en, `Mình đi đến ${current.name} bây giờ luôn nhé?`,
-        `Are you ready to go to ${current.name} now?`, true, 'GUIDANCE_CONFIRMATION');
+      return escortConfirmationPrompt(current);
     }
     if (reply === 'cancel') {
       discardPending();
@@ -473,32 +566,55 @@ export function useRobotEscort(enabled, sessionId, onStatusSpeech, onListen) {
             return { message: goodbye, spoken: true };
           }
         } catch {
-          return answer('Dạ, em chưa gửi được lệnh dừng. Quý khách thử lại ạ.', 'I could not send the stop request. Please try again.');
+          return answer('Chưa xác nhận được lệnh dừng. Quý khách vui lòng thử lại.', 'Stop not confirmed. Please try again.');
         }
         return answer('Dạ, em đang dừng dẫn đường.', 'Stopping guidance.');
       }
       return answer('Dạ, em đã hủy yêu cầu dẫn đường.', 'The guidance request was cancelled.');
     }
-    if (reply === 'confirm' && current) {
+    if (reply === 'confirm') {
+      if (!current) return expired();
       try {
         let lines;
         if (patrolRunId) {
           lines = await prepareEscortSpeech(escortSettings, current.en ? 'en' : 'vi', current.name);
-          if (signal?.aborted || pending.current !== current) return null;
+          if (signal?.aborted) return null;
+          if (pendingRef.current !== current) return expired();
           const spoken = await statusSpeech.current(lines.escort_departure_text, current.en, 'GUIDANCE_PENDING');
-          if (signal?.aborted || pending.current !== current) return null;
+          if (signal?.aborted) return null;
+          if (pendingRef.current !== current) return expired();
           if (!spoken) return answer('Dạ, em chưa phát được lời mời. Quý khách vui lòng xác nhận lại ạ.',
             'I could not play the invitation. Please confirm again.', true);
         }
         if (atDestination && followup.current !== active) return null;
-        const run = await request('start', { confirmation: current.confirmation }, signal);
-        pending.current = null;
+        // Save before dispatch. A lost response does not tell us whether the robot received the command.
+        const trip = { ...current, previous: null, patrolRunId, lines, scope: cacheKey };
+        saveEscort(cacheKey, trip);
+        setUnverified(null);
+        let run;
+        try {
+          run = await escortRequestWithDeadline(request, 'start', { confirmation: current.confirmation }, signal, 10000);
+          if (!run?.status) throw new Error('Missing start acknowledgement');
+        } catch (error) {
+          if (error.status >= 400 && error.status < 500 && error.status !== 408) {
+            saveEscort(cacheKey, active);
+            throw error;
+          }
+          updatePending(null);
+          setReconnecting(true);
+          setActiveStatus('VERIFYING');
+          setActive(trip);
+          return answer('Em đang kiểm tra xem robot đã nhận yêu cầu chưa. Quý khách vui lòng chờ.',
+            'I am checking whether the trip was accepted. Please wait.');
+        }
+        updatePending(null);
+        setReconnecting(false);
         setActiveStatus(escortRunStatus(run));
-        setActive({ ...current, previous: null, patrolRunId, lines });
+        setActive(trip);
         if (lines) return { message: lines.escort_departure_text, spoken: true };
         return answer('Dạ, em đã nhận yêu cầu. Quý khách chờ em sẵn sàng nhé.', 'I received your request. Please wait while I get ready.');
       } catch (error) {
-        if (error.status === 409) discardPending();
+        if ([401, 403, 409].includes(error.status)) discardPending();
         if (error.status === 401 || error.status === 403) return { message: escortSignInMessage(current.en) };
         return answer(`Dạ, em chưa dẫn được ạ. ${error.message}`, 'I could not start guidance. Please ask again.');
       }
@@ -530,10 +646,11 @@ export function useRobotEscort(enabled, sessionId, onStatusSpeech, onListen) {
   };
 
   const discardPending = () => {
-    pending.current = null;
+    updatePending(null);
     restroomChoices.current = null;
     awaitingPlace.current = null;
   };
   return { consume, resolveWaypoint, lookupRestroom, cancel, discardPending, context, askDestination,
-    arrivalTurn, atDestination, active, activeStatus };
+    arrivalTurn, atDestination, active, activeStatus, reconnecting, stopState, unverified,
+    dismissWarning: () => setUnverified(null) };
 }

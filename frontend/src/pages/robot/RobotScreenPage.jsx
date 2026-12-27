@@ -8,6 +8,9 @@ import { crossFloorMapKey, escortIntent, escortSignInMessage, groundFloorEscortL
 import { PhoneCall, RefreshCw, Smartphone, QrCode, Clock, Utensils, ConciergeBell, Building, Navigation, Film, Menu, Globe, Check, Volume2, X, Mic, Car, LogOut, UserCheck, Wrench, Luggage } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { MobileRobotScreen } from '../../components/robot/MobileRobotScreen';
+import { EscortConfirmation } from '../../components/robot/EscortConfirmation';
+import { escortCacheKey } from '../../hooks/escortRecovery';
+import { useKioskBandwidth } from '../../hooks/useKioskBandwidth';
 import { RobotFoodMenuScreen } from '../../components/robot/RobotFoodMenuScreen';
 import { RobotRoomServiceScreen } from '../../components/robot/RobotRoomServiceScreen';
 import { RobotMaintenanceMenuScreen } from '../../components/robot/RobotMaintenanceMenuScreen';
@@ -175,7 +178,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   const routeDestination = (key, isEn) => guestMap.isCustom && guestMap.destinations[key]
     ? localizeCustomDestination(guestMap.destinations[key], isEn)
     : HOTEL_DESTINATIONS[key] && getLocalizedDestination(key, isEn);
-  const { isRobot } = useAuth();
+  const { isRobot, currentUser } = useAuth();
   // States: 'RT-01' | 'RT-02' | 'RT-03' | 'RT-04' | 'RT-05'
   const [currentState, setCurrentState] = useState(() => {
     try {
@@ -384,10 +387,12 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   // Active Advertisements state (Lưu trữ và đồng bộ với Cloudinary & Admin)
   const [activeAds, setActiveAds] = useState([]);
   const [pushedAd, setPushedAd] = useState(null);
+  const reduceMedia = useKioskBandwidth();
 
   useEffect(() => {
     let isMounted = true;
     const loadActiveAds = () => {
+      if (navigator.onLine === false) return;
       fetchAdvertisementSettings().then((settings) => {
         if (isMounted) applyAdIdleSettings(settings);
       });
@@ -402,12 +407,12 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         });
     };
     loadActiveAds();
-    const interval = setInterval(loadActiveAds, 30000);
+    const interval = setInterval(loadActiveAds, reduceMedia ? 120000 : 30000);
     return () => {
       isMounted = false;
       clearInterval(interval);
     };
-  }, [applyAdIdleSettings]);
+  }, [applyAdIdleSettings, reduceMedia]);
 
   const handleGuestEmotionDetectedRef = useRef(null);
   const handleGuestDemographicsDetectedRef = useRef(null);
@@ -884,7 +889,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     return played;
   }, (en) => {
     setTimeout(() => handleStartTalkRef.current?.({ silent: true, language: en ? 'en-US' : 'vi-VN', keepReplyText: true }), 120);
-  });
+  }, escortCacheKey(currentUser?.id, activeRobotId));
   const escortInProgress = Boolean(escort.active);
   const escortMoving = escortInProgress && !escort.atDestination;
   const escortMovingRef = useRef(false);
@@ -1064,6 +1069,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   const closeWorkflowTalk = ({ force = false, releaseMicrophone = false, keepSession = false } = {}) => {
     if (!force && !workflowTalkRef.current) return;
     lobbyGuidanceRef.current = null;
+    escort.discardPending();
     workflowTalkRef.current = null;
     workflowFarewellRef.current = false;
     if (explicitFeedbackTimerRef.current) {
@@ -1142,6 +1148,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   const finishWorkflowTalk = (intent) => {
     const talk = workflowTalkRef.current;
     if (!talk || workflowFarewellRef.current) return;
+    escort.discardPending();
     const completedRoomService = roomServiceSessionRef.current === sessionId;
     roomServiceSessionRef.current = null;
     const { outcome, speech, wrapUpSteps } = guestTalkExit(activeWorkflow.steps, currentStepIndex, intent, completedRoomService);
@@ -1288,9 +1295,11 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     return () => clearInterval(timer);
   }, []);
 
-  const hasGuestOverlayOpen = hasActiveGuestInteractionOverlay({
+  const patrolRunId = parallelRun.isTalking ? parallelRun.runId : undefined;
+  const communicateStepId = patrolRunId ? activeStep?.step_id : undefined;
+  const escortContext = escort.context(patrolRunId, communicateStepId);
+  const hasOtherGuestOverlay = hasActiveGuestInteractionOverlay({
     isVideoCallOpen: isVideoCallOpen || isVideoCallOpenRef.current,
-    escortInProgress,
     isPinModalOpen: isPinModalOpen || isPinModalOpenRef.current,
     isTaxiModalOpen: isTaxiModalOpen || isTaxiModalOpenRef.current,
     taxiFlowStage: taxiFlowStage || taxiFlowStageRef.current,
@@ -1301,6 +1310,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     isFeedbackPending: isFeedbackPendingRef.current,
     isUnhappyAssistanceOpen,
   });
+  const hasGuestOverlayOpen = hasOtherGuestOverlay || escortInProgress || escortContext.stage === 'confirm';
   const showParallelAds = parallelRun.showAds && !hasGuestOverlayOpen && currentState !== 'RT-05' && !isAutoQrModalOpen;
   const showGuestWaitAds = waitingForAdGuest && !parallelRun.active && !hasGuestOverlayOpen && currentState !== 'RT-05' && !isAutoQrModalOpen;
   const showGuestAdPlaylist = showGuestWaitAds && usesAdPlaylist(activeStep);
@@ -1388,6 +1398,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
 
   useEffect(() => {
     if (!isChatBlockedByWorkflow) return;
+    escort.discardPending();
     activeChatRequestIdRef.current += 1;
     if (chatAbortControllerRef.current) {
       try { chatAbortControllerRef.current.abort(); } catch (e) { }
@@ -1414,6 +1425,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   const activeParallelLane = screenLane && parallelRun.runId &&
     activeWorkflow.id === laneWorkflowId(parallelRun.runId, screenLane);
   const reportedStep = isWorkflowRunning && (!screenLane || activeParallelLane) ? activeStep : null;
+  const currentTurn = conversationTurn?.stepRun === stepRun ? conversationTurn.activity : null;
   const activity = reportedStep?.type === 'COMMUNICATE' ? currentConversationActivity({
     escortStatus: escortInProgress ? escort.activeStatus : null,
     feedback: isFeedbackModalOpen,
@@ -1424,7 +1436,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     serviceMenu: activeMenuType || isTaxiModalOpen || taxiFlowStage || requestPhase,
     thinking: isProcessing || isTranscribing,
     speaking: isSpeaking || isSpeechPending || isSpeechActive,
-    turn: conversationTurn?.stepRun === stepRun ? conversationTurn.activity : null,
+    turn: currentTurn === 'GUIDANCE_CONFIRMATION' && escortContext.stage !== 'confirm' ? null : currentTurn,
   }) : null;
   useRobotWorkflowStatus(
     'kiosk',
@@ -1800,6 +1812,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
 
   // Xóa bộ nhớ phiên (Dùng cho nút Thoát phiên / Đổi Phòng)
   const handleManualResetSession = async () => {
+    escort.discardPending();
     activeChatRequestIdRef.current += 1;
     if (chatAbortControllerRef.current) {
       try { chatAbortControllerRef.current.abort(); } catch (e) { }
@@ -2199,7 +2212,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       isRouteGuidance: currentState === 'RT-05',
       isWorkflowRunning: isWorkflowRunning && !requestPhase,
       isVideoCallOpen: isVideoCallOpen || isVideoCallOpenRef.current,
-      escortInProgress,
+      escortInProgress: escortInProgress || escortContext.stage === 'confirm',
       isPinModalOpen: isPinModalOpen || isPinModalOpenRef.current,
       isTaxiModalOpen: isTaxiModalOpen || isTaxiModalOpenRef.current,
       taxiFlowStage: taxiFlowStage || taxiFlowStageRef.current,
@@ -2678,8 +2691,6 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     // Only screen locally when a client handler will consume the utterance without hitting /chat.
     const workflowTalk = workflowTalkRef.current;
     const guidanceStepRun = isWorkflowRunning ? stepRun : null;
-    const patrolRunId = parallelRun.isTalking ? parallelRun.runId : undefined;
-    const communicateStepId = patrolRunId ? activeStep?.step_id : undefined;
     const prior = lobbyGuidanceRef.current;
     lobbyGuidanceRef.current = null;
     const serviceBusy = hasActiveServiceInteraction() || isUnhappyAssistanceOpen;
@@ -2996,7 +3007,8 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     setCurrentState('RT-04');
 
     // Nhận diện nhanh ngôn ngữ câu hỏi (Bilingual VI/EN)
-    const isEnQuery = guidanceMode ? pendingGuidance.en : guidanceIntent.language
+    const isEnQuery = guidanceMode ? pendingGuidance.en : guidanceContext.stage === 'confirm' && guidanceIntent.reply
+      ? guidanceContext.en : guidanceIntent.language
       ? guidanceIntent.language === 'en'
       : languageRef.current === 'English' || (!isWorkflowGuestTalking &&
         /\b(where|what|when|how|who|why|which|is|are|the|room|hotel|breakfast|pool|gym|wifi|can|could|please|help|check|out|in|service)\b/i.test(query));
@@ -3027,9 +3039,9 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
       setNavigationDestinationKey(null);
       setIsAutoQrModalOpen(false);
       setCurrentState('RT-02');
-      setAiResponseText(guidance.message);
-      if (guidance.spoken) return;
       const isConfirmation = guidance.activity === 'GUIDANCE_CONFIRMATION';
+      setAiResponseText(isConfirmation ? '' : guidance.message);
+      if (guidance.spoken) return;
       const turnIsCurrent = () => currentChatId === activeChatRequestIdRef.current && !chatSignal.aborted;
       const listenForReply = async () => {
         if (escort.atDestination && !await escort.arrivalTurn(false)) return;
@@ -3045,8 +3057,8 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
         if (error && isConfirmation) {
           console.warn('Escort confirmation audio failed:', error.code || error.name);
           if (error.name !== 'NotAllowedError') {
-            const shortPrompt = voiceLanguage === 'en-US' ? 'Shall we go now?' : 'Mình đi ngay nhé ạ?';
-            speak(shortPrompt, { language: voiceLanguage, timeoutMs: 4000, onEnd: listenForReply });
+            const shortPrompt = voiceLanguage === 'en-US' ? 'Please say confirm or cancel.' : 'Vui lòng nói xác nhận hoặc hủy ạ.';
+            speak(shortPrompt, { language: voiceLanguage, timeoutMs: 5000, onEnd: listenForReply });
             return;
           }
         }
@@ -4032,6 +4044,13 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   };
   handleStopTalkAndProcessRef.current = handleStopTalkAndProcess;
 
+  const handleEscortReply = reply => {
+    // A tap may interrupt the spoken question, but never a reply already being processed.
+    if (isChatBlockedByWorkflowRef.current || hasActiveServiceInteraction()
+      || escort.context(patrolRunId, communicateStepId).stage !== 'confirm') return;
+    void handleStopTalkAndProcess(reply, { force: true });
+  };
+
   // Xử lý khi khách chọn số phòng từ bảng RoomPickerModal để kiểm tra đơn món hoặc dịch vụ
   const handleRoomPickerSelect = (roomNum) => {
     try {
@@ -4339,6 +4358,7 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   }, [schedulePostQrMapClose]);
 
   const resetToIdle = () => {
+    escort.discardPending();
     activeChatRequestIdRef.current += 1;
     if (chatAbortControllerRef.current) {
       try { chatAbortControllerRef.current.abort(); } catch (e) { }
@@ -4678,6 +4698,8 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   }
 
   const showProcessing = isRobotProcessing({ currentState, isProcessing, isTranscribing, isSpeechPending });
+  const showEscortConfirmation = escortContext.stage === 'confirm' && !isProcessing && !isChatBlockedByWorkflow
+    && !hasOtherGuestOverlay && !showLogoutModal && (currentState === 'RT-02' || currentState === 'RT-03');
   // Determine Robot Face mode (supports happy/smile emotion during workflows)
   const configuredFaceMode = isWorkflowRunning ? workflowFaceMode(activeStep) : null;
   const robotFaceMode = configuredFaceMode || (isWorkflowRunning && (activeStep?.params?.emotion === 'happy' || activeStep?.params?.emotion === 'smile')
@@ -4696,17 +4718,37 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
 
   return (
     <div className="w-full h-[100dvh] bg-aurora-canvas overflow-hidden font-sans select-none relative">
-      {escort.active && (
-        <div className="absolute right-4 top-4 z-[100] flex items-center gap-3 rounded-xl bg-stone-900 px-4 py-2 text-sm text-white shadow">
-          <span role="status">{escort.activeStatus === 'RETURNING'
+      {showEscortConfirmation && (
+        <EscortConfirmation
+          destination={escortContext.destination}
+          en={escortContext.en}
+          listening={isListening}
+          onReply={handleEscortReply}
+        />
+      )}
+      {escort.unverified && !escort.active && (
+        <div role="alert" className="absolute right-3 top-3 z-[100] flex max-w-[94vw] items-center gap-2 rounded-xl bg-amber-100 px-4 py-2 text-sm text-amber-950 shadow">
+          {escort.unverified}
+          <button type="button" className="p-2" aria-label={language === 'English' ? 'Dismiss' : 'Đóng'} onClick={escort.dismissWarning}><X size={18} /></button>
+        </div>
+      )}
+      {escort.active && !showEscortConfirmation && (
+        <div className="absolute right-3 top-3 z-[100] flex max-w-[94vw] items-center gap-3 rounded-xl bg-stone-900 px-4 py-2 text-sm text-white shadow">
+          <span role="status" className="min-w-0 [overflow-wrap:anywhere]">{escort.activeStatus === 'RETURNING'
             ? (escort.active.en ? 'Returning to patrol route' : 'Đang quay lại tuyến')
-            : escort.active.name}</span>
+            : escort.active.name}
+            <span className="block text-amber-200">{escort.stopState === 'unknown'
+              ? (escort.active.en ? 'Stop unconfirmed. Tap again to retry.' : 'Chưa xác nhận dừng. Chạm lại để thử.')
+              : escort.reconnecting ? (escort.active.en ? 'Checking trip status…' : 'Đang kiểm tra lại chuyến đi…')
+              : escort.stopState || escort.activeStatus === 'CANCELLING'
+                ? (escort.active.en ? 'Waiting for stop confirmation…' : 'Đang chờ xác nhận dừng…') : null}</span>
+          </span>
           {escort.activeStatus !== 'RETURNING' && <button
             type="button"
-            disabled={escort.activeStatus === 'CANCELLING'}
-            className="rounded-lg bg-red-700 px-3 py-2 font-semibold disabled:opacity-60"
+            disabled={escort.stopState === 'sending' || (!escort.reconnecting && escort.activeStatus === 'CANCELLING')}
+            className="shrink-0 rounded-lg bg-red-700 px-3 py-2 font-semibold disabled:opacity-60"
             onClick={() => escort.cancel().catch(() => setAiResponseText(
-              escort.active.en ? 'Could not send the stop request.' : 'Chưa gửi được lệnh dừng. Quý khách thử lại ạ.'
+              escort.active.en ? 'Stop not confirmed. Please try again.' : 'Chưa xác nhận được lệnh dừng. Quý khách thử lại ạ.'
             ))}
           >
             {escort.active.en ? 'Stop guidance' : 'Dừng dẫn đường'}
@@ -4727,7 +4769,8 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
           setStandbySource(null);
           resetStandbyTimer();
         }}
-        ads={showParallelAds ? parallelRun.ads : showGuestAdPlaylist ? adPlaylist(activeStep, activeAds) : activeAds}
+        ads={showParallelAds ? parallelRun.ads : showGuestAdPlaylist ? adPlaylist(activeStep, activeAds)
+          : reduceMedia ? activeAds.filter(ad => ad.media_type !== 'VIDEO') : activeAds}
         pushedAd={!showParallelAds && !showGuestWaitAds && standbySource === 'push' ? pushedAd : null}
         language={language}
         guestGender={guestGender}

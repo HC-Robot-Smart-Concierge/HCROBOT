@@ -80,12 +80,12 @@ import {
   ChevronLeft,
   ChevronRight,
   Navigation,
+  Workflow,
   Layers,
   Compass,
   Save,
   Trash2,
   Check,
-  X,
   AlertTriangle,
   Square,
   PanelRightClose,
@@ -99,7 +99,7 @@ import {
   Maximize2,
   MoveHorizontal,
 } from 'lucide-react';
-import { PANEL_SECTIONS, panelSectionLabel, fitCanvasSize, loadPanelState, savePanelState } from './physicalMapPanel';
+import { PANEL_SECTIONS, panelSectionLabel, fitCanvasSize, loadPanelState, savePanelState, showMapPanel } from './physicalMapPanel';
 import { PhysicalMapToolbar } from './PhysicalMapToolbar';
 import { PhysicalWorkflowActivity } from './PhysicalWorkflowActivity';
 import { drawMapRobot, focusRobotView, robotMapStatus } from './physicalMapRobot';
@@ -112,6 +112,8 @@ import PhysicalMapHardwareStatusPanel from './PhysicalMapHardwareStatusPanel';
 import PhysicalMapTelemetryTracePanel from './PhysicalMapTelemetryTracePanel';
 import HardwareFaultAlertModal, { HardwareFaultBadge } from '../../../components/admin/HardwareFaultAlertModal';
 import { useHardwareFaultMonitor } from './useHardwareFaultMonitor';
+import { useRobotConnection } from './useRobotConnection';
+import { ConnectionDetails, ConnectionNotice } from './RobotConnection';
 import { recordAdminError } from '../../../services/adminErrorLogger';
 import { useCurrentWorkflows, workflowIsRunning } from './workflow/WorkflowCurrentStatus';
 import { routePoint, routeIsClosed, routePointRole, pickRoutePoints, removeRoutePoint, relocateRoutePoint, SELECTED_MAP_STORAGE_KEY } from '../../../utils/physicalMapRoute';
@@ -133,7 +135,7 @@ const PANEL_ICONS = {
   SYSTEM: Compass,
   APPEARANCE: Layers,
   MAP_ITEMS: MapPin,
-  ROUTES: Navigation,
+  ROUTES: Workflow,
   TELEOP: Gamepad2,
   HARDWARE: Cpu,
   DIAGNOSTICS: ScrollText,
@@ -496,10 +498,10 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
   const [openSections, setOpenSections] = useState([]);
   const [popupZOrder, setPopupZOrder] = useState([]);
   const workflowOpen = openSections.includes('ROUTES');
-  const workflowDockRef = useRef(null);
+  const workflowContentRef = useRef(null);
   useEffect(() => {
-    if (workflowOpen) workflowDockRef.current?.focus({ preventScroll: true });
-  }, [workflowOpen]);
+    if (workflowOpen && workflowContentRef.current) workflowContentRef.current.scrollTop = 0;
+  }, [workflowOpen, routeBinding?.workflowId]);
   const [mapItemsTab, setMapItemsTab] = useState('WAYPOINTS');
   const lastSectionRef = useRef(loadPanelState().section || 'SYSTEM');
   const closePopup = useCallback((section = null) => {
@@ -508,8 +510,8 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
   }, []);
   const openPanelSection = (section) => {
     lastSectionRef.current = section;
-    setOpenSections((current) => (current.includes(section) ? current : [...current, section]));
-    setPopupZOrder((current) => [...current.filter((item) => item !== section), section]);
+    setOpenSections((current) => showMapPanel(current, section));
+    setPopupZOrder((current) => showMapPanel(current.filter((item) => item !== section), section));
   };
   const focusPopup = (section) => {
     setPopupZOrder((current) => (
@@ -528,13 +530,10 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
       setPopupZOrder(next);
       return;
     }
-    lastSectionRef.current = key;
-    setOpenSections((current) => (
-      current.includes(key) ? current.filter((item) => item !== key) : [...current, key]
-    ));
-    setPopupZOrder((current) => (
-      current.includes(key) ? current.filter((item) => item !== key) : [...current, key]
-    ));
+    if (openSections.includes(key)) {
+      lastSectionRef.current = key;
+      closePopup(key);
+    } else openPanelSection(key);
   };
   useEffect(() => {
     const last = popupZOrder[popupZOrder.length - 1] || openSections[openSections.length - 1] || lastSectionRef.current;
@@ -655,12 +654,22 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
   }, [mapConfig.mapId]);
   const [loadedMapImage, setLoadedMapImage] = useState(null);
   const [mapImageError, setMapImageError] = useState('');
+  const [networkOpen, setNetworkOpen] = useState(false);
+  const networkTrigger = useRef(null);
+  const networkTarget = selectedRobot?.ip_address || (selectedRobotId === 'RC-001' ? PI5_IP : null);
   const hardwareMonitor = useHardwareFaultMonitor({
-    pi5Ip,
+    pi5Ip: networkTarget,
+    robotId: selectedRobotId,
+    piNav,
     isRosConnected,
     rosbridgeUrl: ROSBRIDGE_DEFAULT_URL,
-    enabled: connectionMode === 'pi5',
+    enabled: Boolean(networkTarget),
+    monitorFaults: connectionMode === 'pi5',
     language,
+  });
+  const connection = useRobotConnection({
+    hardware: hardwareMonitor.hardware, pi5Ip: networkTarget, robotId: selectedRobotId,
+    piNav, checking: piMission.checking, rosConnected: isRosConnected,
   });
   const mapImage = loadedMapImage?.mapId === mapConfig.mapId ? loadedMapImage.image : null;
   const mapPixels = useMemo(() => mapImage?.getContext?.('2d')?.getImageData(0, 0, mapImage.width, mapImage.height), [mapImage]);
@@ -996,7 +1005,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
 
     const connectPi5Ws = () => {
       try {
-        const url = `ws://${pi5Ip}:8000/api/v1/map/ws`;
+        const url = `ws://${pi5Ip}:8000/api/v1/map/ws?consumer=admin-summary`;
         ws = new WebSocket(url);
         pi5WsRef.current = ws;
 
@@ -3506,7 +3515,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
         return;
       }
       // Space activates focused popup buttons; it must not also send a motor command.
-      if (e.target.closest?.('.pm-dock, .pm-toolbar') || e.target.isContentEditable) return;
+      if (e.target.closest?.('.pm-workflow-popup, .pm-toolbar') || e.target.isContentEditable) return;
       if (e.target.closest?.('[role="dialog"]') && [' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(key)) return;
       if (key === ' ' && e.target.closest?.('button, summary')) return;
       if (key === 'w' || key === 'arrowup') {
@@ -3601,65 +3610,64 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     <div className="pm-workspace flex flex-col h-full overflow-hidden font-sans">
       {/* Main Workspace: Canvas Map Area + Right Control Panel */}
       <div className="relative flex-1 min-h-0 flex overflow-hidden">
+        {networkOpen && (
+          <PhysicalMapPopup title={vi ? 'Kết nối robot' : 'Robot connection'} subtitle={selectedRobotId}
+            className="pm-net-popup" zIndex={48} openerRef={networkTrigger} onClose={() => setNetworkOpen(false)}>
+            <ConnectionDetails connection={connection} vi={vi} />
+          </PhysicalMapPopup>
+        )}
         {(workflowOpen || routeDraft || routeBinding?.workflowId) && (
-          <aside ref={workflowDockRef} role="dialog" aria-modal="false" tabIndex={-1}
-            aria-label={getPopupTitle('ROUTES')} hidden={!workflowOpen} className="pm-dock"
-            onKeyDown={(event) => {
-              if (event.key === 'Escape' && !event.defaultPrevented) {
-                event.preventDefault();
-                closePopup('ROUTES');
-              }
-            }}>
-            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[#e5ddce] px-4 py-3">
-              <h2 className="flex items-center gap-2 text-sm font-bold">
-                <Navigation className="h-4 w-4 text-[#155f55]" />{getPopupTitle('ROUTES')}
-              </h2>
-              <button type="button" aria-label={vi ? 'Đóng thư viện workflow' : 'Close workflow library'}
-                className="rounded-lg p-2 hover:bg-[#f2ece1]" onClick={() => closePopup('ROUTES')}>
-                <X size={16} />
-              </button>
-            </div>
-            <div className="pm-dock-content">
-              <PhysicalMapRoutePlanner active={workflowOpen}
-                onPiRoute={piNav && !piMission.endpoint_only ? handlePiRoute : undefined}
-                piEndpointOnly={piNav && piMission.endpoint_only}
-                piLock={piMission.routeLock || endpointNavigationLock || (!mapPixels ? 'Chờ tải bản đồ.' : '')}
-                piStatus={piNav ? piMission.label : ''}
-                onPiStop={piNav ? handleStop : undefined}
-                robotId={selectedRobotId}
-                unsavedEndpoints={hasUnsavedEndpoints}
-                editingLocked={routeEditingLocked}
-                lockMessage={routeLockMessage}
-                onRunStarted={refreshCurrentWorkflows}
-                currentRunStatus={runDetailStatus}
-                key={mapConfig.mapId}
-                mapId={mapConfig.mapId} endpoints={endpoints} draft={routeDraft}
-                onDraftChange={setRouteDraft} validatePoint={validateRoutePoint} validateLeg={validateRouteLeg}
-                routeIssue={routeIssue}
-                selectedPointId={selectedRoutePointId} onSelectPoint={setSelectedRoutePointId}
-                onDeletePoint={handleDeleteRoutePoint} onPointKeyDown={handleRoutePointKeyDown}
-                binding={routeBinding?.mapId === mapConfig.mapId ? routeBinding : null}
-                onBindingChange={(selection) => setRouteBinding({ ...selection, mapId: mapConfig.mapId })}
-                onPickPoints={(insertBefore = null) => {
-                  if (routeEditingLocked) return;
-                  setRouteInsertBefore(insertBefore);
-                  setSelectedRoutePointId(null);
-                  setIsPickingRoute(true); setShowEndpoints(true); setIsAddEndpointMode(false);
-                  setIsPoseSetMode(false); setPoseDraft(null); setZoneDrawType(null); setZoneDraft(null);
-                  setSelectedEndpoint(null); setSelectedZone(null); closePopup();
-                  setNavStatus(insertBefore === null
-                    ? 'Bấm để thêm điểm, bấm cạnh để chèn, kéo để dời điểm hoặc nhấn Delete để xóa điểm đã chọn.'
-                    : `Bấm vị trí muốn chèn trên chặng ${insertBefore}–${routeIsClosed(draftRoute.points) && insertBefore === draftRoute.points.length - 1 ? 1 : insertBefore + 1}.`);
-                }}
-              />
-            </div>
-          </aside>
+          <PhysicalMapPopup
+            title={getPopupTitle('ROUTES')}
+            subtitle={[mapConfig.mapId, selectedRobotId].filter(Boolean).join(' · ')}
+            className="pm-workflow-popup"
+            contentRef={workflowContentRef}
+            open={workflowOpen}
+            closeOnOutsideClick={false}
+            onClose={() => closePopup('ROUTES')}
+          >
+            <PhysicalMapRoutePlanner active={workflowOpen}
+              connection={connection}
+              onPiRoute={piNav && !piMission.endpoint_only ? handlePiRoute : undefined}
+              piEndpointOnly={piNav && piMission.endpoint_only}
+              piLock={piMission.routeLock || endpointNavigationLock || (!mapPixels ? 'Chờ tải bản đồ.' : '')}
+              piStatus={piNav ? piMission.label : ''}
+              onPiStop={piNav ? handleStop : undefined}
+              robotId={selectedRobotId}
+              unsavedEndpoints={hasUnsavedEndpoints}
+              editingLocked={routeEditingLocked}
+              lockMessage={routeLockMessage}
+              onRunStarted={refreshCurrentWorkflows}
+              currentRunStatus={runDetailStatus}
+              key={mapConfig.mapId}
+              mapId={mapConfig.mapId} endpoints={endpoints} draft={routeDraft}
+              onDraftChange={setRouteDraft} validatePoint={validateRoutePoint} validateLeg={validateRouteLeg}
+              routeIssue={routeIssue}
+              selectedPointId={selectedRoutePointId} onSelectPoint={setSelectedRoutePointId}
+              onDeletePoint={handleDeleteRoutePoint} onPointKeyDown={handleRoutePointKeyDown}
+              binding={routeBinding?.mapId === mapConfig.mapId ? routeBinding : null}
+              onBindingChange={(selection) => setRouteBinding({ ...selection, mapId: mapConfig.mapId })}
+              onPickPoints={(insertBefore = null) => {
+                if (routeEditingLocked) return;
+                setRouteInsertBefore(insertBefore);
+                setSelectedRoutePointId(null);
+                setIsPickingRoute(true); setShowEndpoints(true); setIsAddEndpointMode(false);
+                setIsPoseSetMode(false); setPoseDraft(null); setZoneDrawType(null); setZoneDraft(null);
+                setSelectedEndpoint(null); setSelectedZone(null); closePopup();
+                setNavStatus(insertBefore === null
+                  ? 'Bấm để thêm điểm, bấm cạnh để chèn, kéo để dời điểm hoặc nhấn Delete để xóa điểm đã chọn.'
+                  : `Bấm vị trí muốn chèn trên chặng ${insertBefore}–${routeIsClosed(draftRoute.points) && insertBefore === draftRoute.points.length - 1 ? 1 : insertBefore + 1}.`);
+              }}
+            />
+          </PhysicalMapPopup>
         )}
         {/* Map canvas */}
         <div className={`pm-stage flex-1 min-w-0 relative flex flex-col items-center p-3 overflow-hidden select-none ${mapSchematic ? 'bg-[#FAF6EB]' : 'bg-slate-950 text-slate-100'}`}>
           <PhysicalMapToolbar
             vi={vi} name={mapConfig.name || mapConfig.mapId} robotId={selectedRobotId}
-            status={poseStatus}
+            connection={connection} networkOpen={networkOpen} networkTrigger={networkTrigger}
+            onNetwork={() => setNetworkOpen((value) => !value)}
+            status={poseStatus} piNav={piNav}
             speed={isRosConnected && Date.now() - speedAtRef.current <= 1500 ? speedEmaRef.current : null}
             heading={hasRobotPose ? robotPose.yaw : null} showLegend={Boolean(mapSchematic)}
             workflowOpen={workflowOpen} onWorkflow={() => isPickingRoute ? finishPicking() : handlePanelRail('ROUTES')}
@@ -3696,22 +3704,21 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
             </div>
           )}
           {isPickingRoute && draftRoute && (
-            <div className="mb-2 flex w-full flex-wrap items-center gap-2 rounded-lg border border-[#a2cec6] bg-[#eaf7f3] px-3 py-2 text-xs text-[#155f55]">
-              <strong className="min-w-0 max-w-[46%] truncate">{routeDraft.name}</strong>
+            <div className="pm-drawing mb-2 flex w-full flex-wrap items-center gap-2 rounded-lg border border-[#a2cec6] bg-[#eaf7f3] px-3 py-2 text-xs text-[#155f55]">
+              <strong title={routeDraft.name} className="min-w-0 max-w-[35%] truncate">{routeDraft.name}</strong>
               <span>{draftRoute.points.length - Number(routeIsClosed(draftRoute.points))} {vi ? 'điểm' : 'points'}</span>
+              <span className="pm-drawing-help">{vi ? 'Bấm để thêm · Kéo để di chuyển · Bấm điểm đầu để khép kín' : 'Click to add · Drag to move · Click the first point to close'}</span>
               {selectedRoutePointIndex >= 0 && <button type="button" onClick={() => handleDeleteRoutePoint(selectedRoutePointId)}
                 className="flex items-center gap-1 rounded border border-rose-300 bg-rose-50 px-2 py-1 font-semibold text-rose-700 hover:bg-rose-100">
                 <Trash2 size={14} />{vi ? `Xóa điểm ${selectedRoutePointIndex + 1}` : `Delete point ${selectedRoutePointIndex + 1}`}
               </button>}
               <button type="button" onClick={finishPicking} className="ml-auto flex items-center gap-1 rounded-md bg-[#155f55] px-3 py-1.5 font-bold text-white">
-                <Check size={14} />{vi ? 'Xong' : 'Done'}
+                <Check size={14} />{vi ? 'Xong' : 'Done'} <kbd>Esc</kbd>
               </button>
               {routeIssue && <p role="alert" className="w-full font-medium text-rose-800">{routeIssue}</p>}
             </div>
           )}
-          {/* Canvas Render Element */}
-          {/* Khung chua canvas: kich thuoc do bang ResizeObserver -> canvas dung bang khung (map to ra
-              khi thu gon panel ben phai). Canvas absolute de kich thuoc canvas khong day khung ra. */}
+          {/* Only the map host sizes the canvas. Floating tools stay outside its layout. */}
           <div ref={canvasHostRef} className="relative w-full flex-1 min-h-0">
             <canvas
               tabIndex={0}
@@ -3808,6 +3815,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
             </div>
             {(
               (!hardwareMonitor.isPopupOpen && hardwareMonitor.hasUnacknowledgedFaults)
+              || runningRobot || piMission.active
               || (driveBlock && (!activeRoute || stoppingRunId === runId || runningRobot?.status === 'CANCELLING'))
               || isPoseSetMode
               || isAddEndpointMode
@@ -3852,6 +3860,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
                     </button>
                   </div>
                 )}
+                {(runningRobot || piMission.active) && <ConnectionNotice connection={connection} vi={vi} />}
                 {isPoseSetMode && (
                   <div className="pointer-events-auto px-3 py-1.5 rounded-lg bg-emerald-950/90 border border-emerald-700 text-[11px] font-semibold text-emerald-300 shadow-xl">
                     Đặt vị trí ban đầu: click chỗ robot đứng → kéo theo hướng mũi xe → thả chuột
@@ -4253,9 +4262,9 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
                 />
               )}
               {sectionKey === 'SYSTEM' && (
-                <div className="space-y-2.5">
+                <div className="pm-system">
                   {/* Telemetry */}
-                  <div className="p-3 rounded-xl bg-[#F2ECE1] border border-[#D3BF9C] space-y-2">
+                  <div className="space-y-2">
                     <div className="flex items-center justify-between text-xs font-semibold text-[#252823]">
                       <span
                         className={`px-2 py-0.5 rounded-md text-[11px] font-semibold border ${isNavigating
@@ -4272,7 +4281,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-1.5 text-center">
+                    <div className="pm-coordinates grid grid-cols-3 text-center">
                       <div className="py-1.5 px-2 rounded-lg bg-white border border-[#D3BF9C]">
                         <span className="text-[10px] text-[#4E4A42] block">X</span>
                         <span className="text-[#252823] font-bold text-xs font-mono">{hasRobotPose ? `${robotPose.x.toFixed(2)} m` : '—'}</span>
@@ -4291,7 +4300,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
                   </div>
 
                   {/* Bản đồ & Nav2 */}
-                  <div className="p-3 rounded-xl bg-[#F2ECE1] border border-[#D3BF9C] space-y-2">
+                  <div className="space-y-2">
                     <label className="flex items-center w-full bg-white px-2.5 py-1.5 rounded-lg border border-[#D3BF9C] text-xs">
                       <span className="text-[11px] font-semibold text-[#4E4A42] mr-1.5 shrink-0">Robot</span>
                       <select
@@ -4461,7 +4470,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
                   </div>
 
                   {/* Initial pose controls use the WSL ROS bridge. */}
-                  {!piNav && <div className="p-3 rounded-xl bg-[#F2ECE1] border border-[#D3BF9C] space-y-2">
+                  {!piNav && <div className="space-y-2">
                     <div className="flex items-center justify-between text-xs font-semibold text-[#252823]">
                       <span>Vị trí ban đầu</span>
                       {isSettingPose && <RefreshCw className="w-3.5 h-3.5 text-[#286342] animate-spin" />}
@@ -4662,7 +4671,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
         <nav
           data-physical-map-sidebar
           aria-label="Bảng điều khiển bản đồ"
-          className="w-12 shrink-0 bg-[#F2ECE1] border-l border-[#D3BF9C] flex flex-col items-center gap-1 py-2 overflow-y-auto [&>button]:shrink-0 [&>div]:shrink-0"
+          className="pm-rail w-12 shrink-0 flex flex-col items-center gap-1 py-2 overflow-y-auto [&>button]:shrink-0 [&>div]:shrink-0"
         >
           <button
             type="button"
@@ -4696,10 +4705,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
                 aria-label={title}
                 aria-haspopup="dialog"
                 aria-expanded={active}
-                className={`relative w-9 h-9 rounded-lg flex items-center justify-center border cursor-pointer transition-colors ${active
-                  ? 'bg-[#9E8055] text-white border-[#9E8055]'
-                  : 'bg-transparent text-[#4E4A42] border-[#D3BF9C] hover:bg-[#F2ECE1] hover:text-[#252823]'
-                  }`}
+                className="relative w-9 h-9 rounded-lg flex items-center justify-center cursor-pointer transition-colors"
               >
                 <Icon className="w-[18px] h-[18px]" />
                 {key === 'HARDWARE' && hardwareMonitor.faults.length > 0 && (

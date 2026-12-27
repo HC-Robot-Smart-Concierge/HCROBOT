@@ -33,6 +33,11 @@ export function clampPopupSize(width, height, hostRect) {
 // A non-modal popup keeps the map available for placing points and drawing zones.
 export default function PhysicalMapPopup({
   title,
+  subtitle,
+  open = true,
+  className = 'hc-cream-popup',
+  contentRef,
+  openerRef,
   onClose,
   onFocus,
   zIndex = 40,
@@ -48,20 +53,42 @@ export default function PhysicalMapPopup({
   const [isMaximized, setIsMaximized] = useState(false);
 
   useEffect(() => {
+    if (!open) return;
     // Focus the popup on open so live map updates leave its inputs focused.
-    triggerRef.current = document.activeElement;
-    popupRef.current?.focus();
-  }, []);
+    triggerRef.current = openerRef?.current || document.activeElement;
+    popupRef.current?.focus({ preventScroll: true });
+  }, [open, openerRef]);
+
+  // A dragged popup may grow when a workflow is selected or the editor is expanded.
+  useEffect(() => {
+    const popup = popupRef.current;
+    const host = popup?.offsetParent;
+    if (!open || !host || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(() => {
+      const left = popup.offsetLeft;
+      const top = popup.offsetTop;
+      const base = { left, top, right: left + popup.offsetWidth, bottom: top + popup.offsetHeight };
+      const bounds = { left: 0, top: 0, right: host.clientWidth, bottom: host.clientHeight };
+      setOffset((current) => {
+        const next = clampPopupOffset(current.x, current.y, base, bounds);
+        return next.x === current.x && next.y === current.y ? current : next;
+      });
+    });
+    observer.observe(host);
+    observer.observe(popup);
+    return () => observer.disconnect();
+  }, [open]);
 
   useEffect(() => {
+    if (!open) return;
     const handlePointerDown = (event) => {
       if (!closeOnOutsideClick || interactionRef.current) return;
-      if (popupRef.current?.contains(event.target)) return;
-      if (event.target.closest?.('[data-physical-map-sidebar]')) return;
+      if (popupRef.current?.contains(event.target) || openerRef?.current?.contains(event.target)) return;
+      if (!openerRef && event.target.closest?.('[data-physical-map-sidebar]')) return;
       onClose();
     };
     const handleKeyDown = (event) => {
-      if (event.key !== 'Escape') return;
+      if (event.defaultPrevented || event.key !== 'Escape') return;
       if (!popupRef.current?.contains(document.activeElement)) return;
       event.preventDefault();
       onClose();
@@ -73,16 +100,18 @@ export default function PhysicalMapPopup({
       document.removeEventListener('pointerdown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [onClose, closeOnOutsideClick]);
+  }, [open, onClose, closeOnOutsideClick, openerRef]);
 
   useEffect(() => {
+    if (!open) return;
     const handlePointerMove = (event) => {
       const active = interactionRef.current;
       if (!active) return;
       const dx = event.clientX - active.startX;
       const dy = event.clientY - active.startY;
       if (active.mode === 'drag') {
-        setOffset(clampPopupOffset(active.originOffset.x + dx, active.originOffset.y + dy, active.baseRect, active.hostRect));
+        // The right edge at rest already lines up with the tool rail.
+        setOffset(clampPopupOffset(Math.min(0, active.originOffset.x + dx), active.originOffset.y + dy, active.baseRect, active.hostRect));
       } else if (active.mode === 'resize-bl') {
         setSize(clampPopupSize(active.originSize.width - dx, active.originSize.height + dy, active.hostRect));
       } else if (active.mode === 'resize-b') {
@@ -104,11 +133,12 @@ export default function PhysicalMapPopup({
     window.addEventListener('pointerup', stopInteraction);
     window.addEventListener('pointercancel', stopInteraction);
     return () => {
+      interactionRef.current = null;
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerup', stopInteraction);
       window.removeEventListener('pointercancel', stopInteraction);
     };
-  }, []);
+  }, [open]);
 
   const startDrag = (event) => {
     if (event.button !== 0 || event.target.closest('button')) return;
@@ -159,21 +189,25 @@ export default function PhysicalMapPopup({
   return (
     <section
       ref={popupRef}
+      hidden={!open}
       role="dialog"
       aria-modal="false"
       aria-label={title}
       tabIndex={-1}
       onPointerDownCapture={() => onFocus?.()}
       style={style}
-      className="hc-cream-popup absolute top-3 right-14 flex max-h-[calc(100%-1.5rem)] flex-col overflow-hidden rounded-2xl border border-[#D3BF9C] bg-[#FAF6EB]/95 text-[#252823] shadow-2xl backdrop-blur-xl outline-none"
+      className={`pm-popup ${className} absolute top-3 right-14 flex max-h-[calc(100%-1.5rem)] flex-col overflow-hidden rounded-2xl border border-[#D3BF9C] bg-[#FAF6EB]/95 text-[#252823] shadow-2xl backdrop-blur-xl outline-none`}
     >
       <div
         onPointerDown={startDrag}
         onDoubleClick={toggleMaximize}
         title="Kéo để di chuyển • Nhấp đúp để mở rộng/thu gọn"
-        className="flex shrink-0 cursor-grab select-none items-center justify-between gap-2 border-b border-[#D3BF9C]/80 px-4 py-3 active:cursor-grabbing"
+        className="flex shrink-0 touch-none cursor-grab select-none items-center justify-between gap-2 border-b border-[#D3BF9C]/80 px-4 py-3 active:cursor-grabbing"
       >
-        <h2 id="physical-map-popup-title" className="truncate text-sm font-bold text-[#252823]">{title}</h2>
+        <div className="min-w-0">
+          <h2 className="truncate text-sm font-bold text-[#252823]">{title}</h2>
+          {subtitle && <p className="truncate text-xs font-medium text-stone-600" title={subtitle}>{subtitle}</p>}
+        </div>
         <div className="flex shrink-0 items-center gap-1">
           <button
             type="button"
@@ -199,7 +233,7 @@ export default function PhysicalMapPopup({
         </div>
       </div>
 
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">{children}</div>
+      <div ref={contentRef} className="pm-popup-body min-h-0 flex-1 space-y-3 overflow-y-auto p-3">{children}</div>
 
       {!isMaximized && (
         <>

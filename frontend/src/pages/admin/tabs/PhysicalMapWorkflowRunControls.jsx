@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { CalendarClock, CalendarOff, Play, Power, Save } from 'lucide-react';
+import { CalendarClock, CalendarOff, Play, Save } from 'lucide-react';
 import { useLanguage } from '../../../context/LanguageContext';
 import { WorkflowScheduleSettings } from './workflow/WorkflowExecutionSettings';
 import { executionConfig, scheduleListError } from '../../../utils/workflowExecution';
@@ -81,15 +81,14 @@ export function PhysicalMapWorkflowRunControls({
     await onClearSchedule?.();
   };
 
-  return <section className="space-y-2.5 rounded-xl border border-[#c6dbd3] bg-[#f0f8f4] p-3">
-    <h4 className="flex items-center gap-1.5 font-bold text-[#14574f]"><Power size={15} />{vi ? 'Chạy workflow' : 'Run workflow'}</h4>
+  return <section className="pm-run-controls space-y-3">
     <div role="tablist" aria-label={vi ? 'Chế độ chạy workflow' : 'Workflow run mode'}
-      className="grid grid-cols-2 gap-1 rounded-lg border border-[#c6dbd3] bg-white p-1">
+      className="grid grid-cols-2 gap-1 rounded-lg bg-[#f3f3ef] p-1">
       <button type="button" role="tab" aria-selected={tab === 'now'} onClick={() => selectTab('now')}
         className={`flex items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-bold transition-colors ${tab === 'now'
           ? 'bg-[#155f55] text-white' : 'text-stone-700 hover:bg-[#edf5f2]'}`}>
         <Play size={13} />
-        <span>{vi ? 'Chạy ngay lập tức' : 'Run now'}</span>
+        <span title={vi ? 'Chạy ngay lập tức' : 'Run now'}>{vi ? 'Chạy ngay' : 'Run now'}</span>
       </button>
       <button type="button" role="tab" aria-selected={tab === 'schedule'} onClick={() => selectTab('schedule')}
         className={`flex items-center justify-center gap-1.5 rounded-md px-2 py-1.5 text-xs font-bold transition-colors ${tab === 'schedule'
@@ -111,8 +110,8 @@ export function PhysicalMapWorkflowRunControls({
         : (screenOnly
           ? (vi ? 'Workflow chưa bật cho màn hình robot.' : 'Workflow is not enabled for robot screen.')
           : (vi ? 'Workflow chưa bật trên xe thật.' : 'Workflow is not enabled on physical robot.'))}</p>
-      {needsSave && !issue && <p className="text-xs leading-relaxed text-amber-900">{vi ? 'Lưu tuyến & gán vào bước trước khi chạy.' : 'Save and assign the route before starting.'}</p>}
-      {issue && <p className="text-xs leading-relaxed text-amber-900">{issue}</p>}
+      {needsSave && !issue && <p className="pm-note pm-warning">{vi ? 'Lưu và gán tuyến trước khi chạy.' : 'Save and assign the route before starting.'}</p>}
+      {issue && <p className="pm-note pm-warning">{issue}</p>}
       {!enabled && <>
         {isScheduled && <p className="text-xs leading-relaxed text-amber-900">{screenOnly
           ? (vi ? 'Lịch chạy có hiệu lực khi workflow đã bật và màn hình robot đang mở.' : 'Schedule takes effect once enabled and the robot screen is open.')
@@ -124,9 +123,9 @@ export function PhysicalMapWorkflowRunControls({
       <button type="button" disabled={busy || needsSave || Boolean(issue) || awaitingRoutes || !enabled} onClick={onStart}
         className="pm-cta flex w-full items-center justify-center gap-2 rounded-lg px-3 py-2.5 font-bold">
         <Play size={15} fill="currentColor" />{vi ? 'Bắt đầu workflow' : 'Start workflow'}</button>
-      <p className="text-[11px] leading-relaxed text-stone-600">{screenOnly
-        ? (vi ? 'Chạy trực tiếp trên màn hình robot (không yêu cầu xe di chuyển).' : 'Runs directly on the robot screen (no vehicle movement required).')
-        : (vi ? 'Chạy toàn bộ workflow theo thứ tự các bước. Robot chỉ chạy khi chế độ tự đi đã bật đúng khu vực, robot đã định vị và cảm biến bánh xe ổn định.' : 'Runs the workflow steps in order. The physical robot runs only when Navigation, localization, and encoders are ready.')}</p>
+      <p className="pm-hint">{screenOnly
+        ? (vi ? 'Chỉ chạy trên màn hình. Xe đứng yên.' : 'Screen only. The vehicle stays still.')
+        : (vi ? 'Xe cần bật tự hành đúng bản đồ, đã định vị và có tín hiệu cảm biến bánh xe ổn định.' : 'The robot needs navigation on this map, a verified pose and stable encoders.')}</p>
     </div> : <div role="tabpanel" className="space-y-3">
       <p className="text-xs leading-relaxed text-stone-700">{isScheduled
         ? (vi
@@ -139,7 +138,7 @@ export function PhysicalMapWorkflowRunControls({
           : (vi
             ? 'Chưa đặt lịch chạy tự động. Thêm giờ rồi bấm Lưu lịch chạy.'
             : 'No automatic schedule yet. Add a time and save the schedule.')}</p>
-      <div className="rounded-lg border border-[#dfd7c9] bg-white p-2.5">
+      <div className="pm-schedule">
         <WorkflowScheduleSettings
           workflow={draftWorkflow}
           onChange={(_, nextConfig) => {
@@ -151,7 +150,7 @@ export function PhysicalMapWorkflowRunControls({
         />
       </div>
       {!screenOnly && !awaitingRoutes && needsSave && (
-        <p className="text-xs leading-relaxed text-amber-900">{vi ? 'Lưu tuyến & gán vào bước ở trên trước khi lưu lịch chạy.' : 'Save and assign the route above before saving the schedule.'}</p>
+        <p className="pm-note pm-warning">{vi ? 'Lưu và gán tuyến trước khi lưu lịch chạy.' : 'Save and assign the route before saving the schedule.'}</p>
       )}
       {localError && <p role="alert" className="rounded-lg bg-rose-50 p-2 text-xs text-rose-800">{localError}</p>}
       <div className="flex flex-wrap gap-2">

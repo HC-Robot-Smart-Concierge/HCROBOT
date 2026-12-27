@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LanguageProvider } from '../../../../../context/LanguageContext';
 import { WorkflowScheduleSettings } from '../WorkflowExecutionSettings';
 import { PhysicalMapRoutePlanner } from '../../PhysicalMapRoutePlanner';
+import PhysicalMapPopup from '../../PhysicalMapPopup';
+import { showMapPanel } from '../../physicalMapPanel';
 import { PhysicalWorkflowPicker } from '../../PhysicalWorkflowPicker';
 import { PhysicalMapWorkflowRunControls } from '../../PhysicalMapWorkflowRunControls';
 import { PhysicalMapBatterySimulator } from '../../PhysicalMapBatterySimulator';
@@ -145,6 +147,68 @@ describe('Workflow library on a physical map', () => {
   };
   const routes = ['a', 'b'].map((id) => ({ id, execution_config: { route: { map_id: id === 'a' ? 'hall' : 'garden' } } }));
 
+  it('floats the workflow library over the map and keeps its content mounted while hidden', () => {
+    const render = (open) => renderToStaticMarkup(
+      <PhysicalMapPopup open={open} title="Thư viện workflow" subtitle="MAP_MAIN · RC-001"
+        className="pm-workflow-popup" closeOnOutsideClick={false}>
+        <PhysicalWorkflowPicker vi selected={workflow} routes={routes} mapId="hall" stepId="go" />
+      </PhysicalMapPopup>,
+    );
+    const popup = render(true);
+    expect(popup).toMatch(/<section[^>]*role="dialog"[^>]*class="[^"]*\babsolute\b/);
+    expect(popup).toContain('MAP_MAIN · RC-001');
+    expect(popup).toContain('aria-label="Phóng to popup"');
+    expect(popup).toContain('aria-label="Đổi workflow"');
+    expect(popup).not.toContain('pm-device-icon');
+    expect(popup).not.toMatch(/<h[234][^>]*>[^<]*<svg/);
+    const hidden = render(false);
+    expect(hidden).toMatch(/^<section[^>]*hidden=""/);
+    expect(hidden).toContain('Tuần tra');
+  });
+
+  it('keeps floating panels off the map while editing a workflow', () => {
+    const open = showMapPanel(['SYSTEM', 'MAP_ITEMS'], 'ROUTES');
+    expect(open).toEqual(['ROUTES']);
+    expect(showMapPanel(open, 'SYSTEM')).toEqual(['SYSTEM']);
+    expect(showMapPanel(['SYSTEM'], 'MAP_ITEMS')).toEqual(['SYSTEM', 'MAP_ITEMS']);
+    expect(showMapPanel(['SYSTEM', 'MAP_ITEMS'], 'SYSTEM')).toEqual(['SYSTEM', 'MAP_ITEMS']);
+  });
+
+  it('shows search and device filters without exposing step details in the library', () => {
+    const screen = { id: 'hello', name: 'Chào khách', steps: [], execution_config: { execution_mode: 'SCREEN' } };
+    const html = renderToStaticMarkup(<PhysicalWorkflowPicker vi workflows={[workflow, screen]} />);
+    expect(html).toContain('aria-label="Tìm workflow"');
+    expect(html).toContain('aria-label="Loại workflow"');
+    for (const label of ['Tất cả', 'Xe thật', 'Màn hình', 'Tuần tra', 'Chào khách']) expect(html).toContain(label);
+    expect(html).not.toContain('Trở về');
+  });
+
+  it('opens route assignment first, skips it for screen workflows and shows only monitoring during a run', () => {
+    vi.stubGlobal('localStorage', { getItem: () => 'VI' });
+    try {
+      const render = (wf, robot) => renderToStaticMarkup(<LanguageProvider>
+        <PhysicalMapRoutePlanner mapId="hall" endpoints={[]} initialWorkflows={[wf]}
+          binding={{ workflowId: wf.id, stepId: 'go' }} currentRunStatus={{ data: { robot } }} />
+      </LanguageProvider>);
+      const edit = render(workflow);
+      expect(edit).toContain('Gán tuyến');
+      expect(edit).toContain('Chạy &amp; lịch');
+      expect(edit).toContain('Theo dõi');
+      expect(edit).toContain('<section class="pm-route-editor">');
+      expect(edit).toContain('<div hidden=""><section class="pm-run-controls');
+      const screen = render({ id: 'hello', name: 'Chào khách', execution_config: { execution_mode: 'SCREEN' }, steps: [] });
+      expect(screen).not.toContain('pm-route-editor');
+      expect(screen).toContain('Chạy ngay');
+      const running = render(workflow, { workflow_id: workflow.id, run_id: 'test' });
+      expect(running).toContain('Chi tiết lượt chạy');
+      expect(running).not.toContain('Đổi workflow');
+      expect(running).not.toContain('pm-route-editor');
+      expect(running).not.toContain('pm-run-controls');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('only marks routes on the displayed map as assigned', () => {
     const html = renderToStaticMarkup(<PhysicalWorkflowPicker vi selected={workflow} workflows={[workflow]}
       mapId="hall" routes={routes} stepId="go" />);
@@ -242,7 +306,7 @@ describe('Workflow library on a physical map', () => {
     }
   });
 
-  it('places route save controls right below draw action before the waypoint list', () => {
+  it('groups save and draw actions before the waypoint list', () => {
     vi.stubGlobal('localStorage', { getItem: () => 'VI' });
     try {
       const draft = {

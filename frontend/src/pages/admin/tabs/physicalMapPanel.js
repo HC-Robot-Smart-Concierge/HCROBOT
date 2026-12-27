@@ -42,6 +42,13 @@ export function nextPanelState(state, clicked) {
   return { open: true, section: clicked };
 }
 
+// Keep the workflow popup clear of other tools while editing routes.
+export function showMapPanel(current, section) {
+  if (section === 'ROUTES') return ['ROUTES'];
+  const panels = current.filter((key) => key !== 'ROUTES');
+  return panels.includes(section) ? panels : [...panels, section];
+}
+
 // Kich thuoc canvas = dung khung chua (px nguyen); toi thieu 320 x 240 khi khung chua do duoc.
 export function fitCanvasSize(width, height) {
   const w = Number.isFinite(width) ? Math.floor(width) : 0;

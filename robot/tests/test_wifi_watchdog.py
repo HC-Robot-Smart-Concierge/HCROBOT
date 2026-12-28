@@ -14,9 +14,11 @@ def radio(monkeypatch, tmp_path):
     s = SimpleNamespace(idle=True, manual=False, active="lab", scanned=0, switches=[],
                         backend=True, mqtt=True, online=False, after_scan=None, after_switch=None)
     def profiles(_):
-        return [dict(name=name, ssid=name, uuid=name, priority=1, active=name == s.active)
+        return [dict(name=name, ssid=name, uuid=name, priority=1, active=name == s.active,
+                     device="wlan0" if name == s.active else "--")
                 for name in ("lab", "backup")]
-    def scan(_):
+    def scan(_, interface):
+        assert interface == "wlan0"
         s.scanned += 1
         if s.after_scan:
             s.after_scan()
@@ -28,7 +30,8 @@ def radio(monkeypatch, tmp_path):
             s.after_switch()
         return True
     monkeypatch.setattr(wd, "scan_nearby_ssids", scan)
-    monkeypatch.setattr(wd, "get_wifi_device_state", lambda _: ("wlan0", "connected", s.active))
+    monkeypatch.setattr(wd.wifi_adapter, "current_interface", lambda: "wlan0")
+    monkeypatch.setattr(wd, "get_wifi_device_state", lambda _, iface: (iface, "connected", s.active))
     monkeypatch.setattr(wd, "list_saved_wifi_profiles", profiles)
     monkeypatch.setattr(wd, "robot_idle", lambda: s.idle)
     monkeypatch.setattr(wd, "is_manual_switch_active", lambda *a, **kw: s.manual)

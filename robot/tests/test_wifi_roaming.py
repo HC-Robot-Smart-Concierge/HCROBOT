@@ -53,6 +53,8 @@ def setup(monkeypatch, tmp_path):
     monkeypatch.setattr(wifi, "robot_idle", lambda: state.idle)
     monkeypatch.setattr(wifi, "run_nmcli", nmcli)
     monkeypatch.setattr(wifi, "gateway_sample", lambda iface: (None, None, None))
+    state.interface = "wlan0"
+    monkeypatch.setattr(wifi, "current_interface", lambda: state.interface)
     state.monitor = wifi.RoamingMonitor(True, path=tmp_path / "link.json")
     def tick(now):
         state.now = now
@@ -61,6 +63,17 @@ def setup(monkeypatch, tmp_path):
     state.tick = tick
     state.switches = lambda: [c for c in state.commands if "up" in c]
     return state
+
+
+def test_new_radio_on_same_bssid_does_not_inherit_old_limits(setup):
+    setup.tick(0)
+    assert setup.tick(2)["limited"]
+    setup.interface = "wlx0123456789ab"
+    state = setup.tick(9)
+    assert state["interface"] == setup.interface and not state["limited"]
+    assert not setup.switches()
+    setup.tick(18)
+    assert setup.switches()[0][-3] == setup.interface
 
 
 def test_wait_then_roam_with_existing_uuid_and_cooldown(setup):
@@ -180,6 +193,10 @@ def test_roam_requires_positive_idle_report(monkeypatch):
                            mqtt_bridge=SimpleNamespace(_owner=None), is_exploring=False, is_navigating=False,
                            is_workflow_running=False, _motion_thread=None)
     monkeypatch.setattr(lidar, "slam_core", core)
+    assert asyncio.run(lidar.roaming_ready())["ready"]
+    core.mqtt_bridge._last_intent = lidar.time.monotonic()
+    assert not asyncio.run(lidar.roaming_ready())["ready"]
+    core.mqtt_bridge._last_intent -= 6
     assert asyncio.run(lidar.roaming_ready())["ready"]
     core.pi_motor.motion = "drive"
     assert not asyncio.run(lidar.roaming_ready())["ready"]

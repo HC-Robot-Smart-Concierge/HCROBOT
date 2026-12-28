@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import logging
+import queue
 import os
 from pathlib import Path
 import threading
@@ -23,6 +24,7 @@ from typing import Any, Callable, Optional
 
 from pi_mqtt import MotionPublisher, create_client, publish_json
 from pi_wifi_radio import host_radio
+from scripts import wifi_adapter
 
 logger = logging.getLogger("PiMQTTBridge")
 
@@ -78,6 +80,7 @@ class PiMQTTBridge(MotionPublisher):
     ) -> None:
         self.safety = safety
         self.eco = eco
+        self._adapter_requests = queue.Queue(maxsize=2)
         self.sensor_reader = sensor_reader
         self.hardware_provider = hardware_provider
         self.pose_provider = pose_provider
@@ -828,6 +831,14 @@ class PiMQTTBridge(MotionPublisher):
         elif topic == self.topic("cmd/system"):
             if getattr(msg, "retain", False) and payload.get("action") != "stop":
                 ok, detail = False, "retained_system_command"
+            elif payload.get("action") == "set_wifi_adapter":
+                if payload.get("robot_id") != self.robot_id or not isinstance(cmd_id, str) or not cmd_id:
+                    return
+                try:
+                    self._adapter_requests.put_nowait(payload)
+                except queue.Full:
+                    self._publish_ack(cmd_id, False, "wifi_adapter_busy")
+                return
             elif payload.get("action") == "set_eco_mode":
                 if (not self.eco or payload.get("robot_id") != self.robot_id
                         or not isinstance(cmd_id, str) or not cmd_id):
@@ -982,6 +993,8 @@ class PiMQTTBridge(MotionPublisher):
             return None
 
         payload = dict(hw)
+        if isinstance(payload.get("wifi"), dict) and isinstance(payload["wifi"].get("adapter"), dict):
+            payload["wifi"]["adapter"]["robot_id"] = self.robot_id
         if self.eco:
             payload["eco"] = {**self.eco.status(), "robot_id": self.robot_id}
         missing = self._inspect_hardware_missing(payload)
@@ -1139,6 +1152,18 @@ class PiMQTTBridge(MotionPublisher):
                             self._last_error = str(exc)
                         logger.warning("[MQTT TRACE] ❌ Lỗi gửi telemetry/sensors: %s", exc)
 
+                try:
+                    request = self._adapter_requests.get_nowait()
+                except queue.Empty:
+                    pass
+                else:
+                    try:
+                        ok, detail = wifi_adapter.save_preference(request)
+                    except (OSError, ValueError, TypeError, OverflowError):
+                        ok, detail = False, "wifi_adapter_unavailable"
+                    self._publish_ack(request["cmd_id"], ok, detail)
+                    if ok:
+                        last_hw_pub = float("-inf")
                 eco = (self.eco.mode, self.eco.active) if self.eco else None
                 if eco != last_eco or now_mono - last_hw_pub >= hardware_interval:
                     last_eco = eco

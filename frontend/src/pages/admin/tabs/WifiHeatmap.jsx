@@ -57,11 +57,11 @@ export function drawWifiHeatmap(ctx, survey, frame, config) {
   ctx.restore();
 }
 
-export function useWifiHeatmap({ target, robot, map, version, limited }) {
+export function useWifiHeatmap({ target, robot, map, version, limited, iface, adapterKind }) {
   const [enabled, setEnabled] = useState(false);
   const [choice, setChoice] = useState(null);
   const [result, setResult] = useState(null);
-  const scope = JSON.stringify([target, robot, map, version]);
+  const scope = JSON.stringify([target, robot, map, version, iface, adapterKind]);
   const ssid = choice?.scope === scope ? choice.value : null;
   const key = JSON.stringify([scope, ssid]);
   const active = Boolean(enabled && target && map);
@@ -90,11 +90,13 @@ export function useWifiHeatmap({ target, robot, map, version, limited }) {
         }
         if (!response.ok) throw new Error('Heatmap unavailable');
         const data = await response.json();
-        if (data.map_id !== map || !Array.isArray(data.cells) || !Array.isArray(data.networks)
+        if ((iface && data.interface && data.interface !== iface)
+          || (adapterKind && data.adapter_kind && data.adapter_kind !== adapterKind)) {
+          if (!disposed) setResult({ key, error: 'offline', data: null });
+        } else if (data.map_id !== map || !Array.isArray(data.cells) || !Array.isArray(data.networks)
           || (data.cells.length && ((ssid != null && ssid !== data.ssid) || (version != null && version !== data.version)))) {
           throw new Error('Unexpected survey');
-        }
-        if (!disposed) setResult({ key, data });
+        } else if (!disposed) setResult({ key, data });
       } catch {
         if (!disposed) setResult(prev => ({ key, error: 'offline', data: prev?.key === key ? prev.data : null }));
       } finally {
@@ -104,7 +106,7 @@ export function useWifiHeatmap({ target, robot, map, version, limited }) {
     };
     poll();
     return () => { disposed = true; clearTimeout(timer); controller?.abort(); };
-  }, [active, key, limited, target, map, ssid, version]);
+  }, [active, key, limited, target, map, ssid, version, iface, adapterKind]);
   const cellAt = useMemo(() => indexWifiCells(current?.data), [current?.data]);
   return { enabled: active, setEnabled, data: current?.data, cellAt, error: current?.error,
     select: value => setChoice({ scope, value }) };
@@ -128,6 +130,8 @@ export function WifiHeatmapLegend({ vi, layer }) {
       {text('Bản đồ sóng Wi-Fi', 'Wi-Fi heatmap')}
     </label>
     {enabled && <>
+      {data?.interface && <small>{[data.adapter_kind === 'usb' ? 'USB Wi-Fi'
+        : data.adapter_kind === 'onboard' ? text('Wi-Fi tích hợp', 'Onboard') : null, data.interface].filter(Boolean).join(' · ')}</small>}
       {data?.networks.length > 0 && <select aria-label={text('Mạng Wi-Fi', 'Wi-Fi network')}
         value={data.ssid} onChange={e => layer.select(e.target.value)}>
         {data.networks.map(name => <option key={name} value={name}>{name || disconnected}</option>)}

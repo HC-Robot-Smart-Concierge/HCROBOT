@@ -49,6 +49,65 @@ async def test_eco_mode_requires_admin_current_paired_pi_and_matching_ack(monkey
         bridge.publish_system_command.assert_called_with("set_eco_mode", {"mode": "eco"}, wait_ack_sec=5)
 
 
+@pytest.mark.asyncio
+async def test_wifi_adapter_requires_paired_live_robot_idle_and_exact_ack(monkeypatch):
+    app = FastAPI()
+    app.include_router(api.router)
+    bridge = Mock(robot_id="pi")
+    bridge.get_status.return_value = dict(broker_connected=True, robot_online=True, robot_id="pi")
+    adapter = dict(mode="auto", controllable=True, state="active", interface="wlx55", robot_id="pi",
+                   sampled_at=time.time(), cards=[dict(kind="usb")])
+    bridge.get_latest_hardware.return_value = {"wifi": {"adapter": adapter, "interface": "wlx55"}}
+    bridge.get_mission_status.return_value = {"state": "IDLE"}
+    monkeypatch.setattr(api, "mqtt_bridge", bridge)
+    monkeypatch.setattr(api, "pi_sync", SimpleNamespace(profile="lab"))
+    runs = AsyncMock(return_value={})
+    monkeypatch.setattr(workflow_runtime, "current_workflows", runs)
+    url = "/robot/wifi-adapter"
+    task = {"robot_id": "lab", "mode": "usb"}
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        assert (await client.post(url, json=task)).status_code == 401
+        app.dependency_overrides[api.require_admin_fast] = lambda: {}
+        assert (await client.post(url, json={**task, "mode": "wlan0"})).status_code == 422
+        assert (await client.post(url, json={**task, "mode": "onboard"})).status_code == 409
+        assert (await client.post(url, json={**task, "robot_id": "other"})).status_code == 409
+        for key, value in [("sampled_at", time.time() - 20), ("robot_id", "wrong"),
+                           ("interface", "wlan0"), ("state", "switching"), ("controllable", False)]:
+            with monkeypatch.context() as change:
+                change.setitem(adapter, key, value)
+                assert (await client.post(url, json=task)).status_code == 409
+        bridge.get_mission_status.return_value = {"state": "RUNNING"}
+        assert (await client.post(url, json=task)).status_code == 409
+        bridge.get_mission_status.return_value = {"state": "IDLE"}
+        runs.return_value = {"robot": {"run_id": "busy"}}
+        assert (await client.post(url, json=task)).status_code == 409
+        runs.return_value = {}
+        bridge.publish_system_command.assert_not_called()
+        for ack, code in [(None, 504), ({"ok": False}, 409), ({"ok": True, "detail": "wifi_adapter:auto"}, 502),
+                          ({"ok": True, "detail": "wifi_adapter:usb"}, 200)]:
+            bridge.publish_system_command.return_value = dict(ok=True, acked=bool(ack), ack=ack)
+            res = await client.post(url, json=task)
+            assert res.status_code == code
+        assert res.json() == {**task, "confirmed": True}
+        bridge.publish_system_command.assert_called_with("set_wifi_adapter", {"mode": "usb"}, wait_ack_sec=5)
+
+
+def test_embedded_nmcli_scan_and_switch_worker_compile_and_verify_right_interface():
+    import ast
+    from app.services.hardware.pi5_wifi_service import _SSH_WIFI_SCAN_SCRIPT, _SSH_WIFI_SWITCH_LAUNCHER
+    compile(_SSH_WIFI_SCAN_SCRIPT, "scan", "exec")
+    launcher = ast.parse(_SSH_WIFI_SWITCH_LAUNCHER)
+    worker = next(node.value.value for node in launcher.body if isinstance(node, ast.Assign)
+                  and getattr(node.targets[0], "id", "") == "worker_code")
+    compile(worker, "switch", "exec")
+    verify = next(n for n in ast.parse(worker).body if isinstance(n, ast.FunctionDef) and n.name == "check_connectivity")
+    run = Mock(return_value=SimpleNamespace(returncode=0, stdout="yes:Other"))
+    scope = {"run_nmcli": run, "ifargs": ["ifname", "wlx55"]}
+    exec(compile(ast.Module(body=[verify], type_ignores=[]), "verify", "exec"), scope)
+    assert scope["check_connectivity"]("Lab") == (False, "wifi_not_active")
+    assert run.call_args.args[0][-4:] == ["ifname", "wlx55", "--rescan", "no"]
+
+
 def test_pi_blockage_alert_is_deduplicated_and_survives_wifi_outage():
     from app.services.hardware.mqtt_bridge import BackendMQTTBridge
     bridge = BackendMQTTBridge(enabled=True, robot_id="sim")

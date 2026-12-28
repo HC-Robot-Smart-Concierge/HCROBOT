@@ -11,6 +11,7 @@ import time
 from scripts.wifi_watchdog import (is_manual_switch_active, run_nmcli, split_terse, has_internet,
                                    robot_idle, service_checks, services_ready)
 from scripts.pi_network_status import gateway_sample, LINK_STATUS
+from scripts.wifi_adapter import current_interface
 
 LOG = logging.getLogger("hcrobot.wifi_roaming")
 MAC = r"(?:[a-f0-9]{2}:){5}[a-f0-9]{2}"
@@ -95,9 +96,9 @@ class LinkQuality:
 
 
 class RoamingMonitor:
-    def __init__(self, enabled, interface="wlan0", path=LINK_STATUS):
+    def __init__(self, enabled, interface=None, path=LINK_STATUS):
         self.enabled = enabled
-        self.interface = interface
+        self.pin = self.interface = interface
         self.path = path
         self.network = None
         self.quality = LinkQuality()
@@ -116,6 +117,7 @@ class RoamingMonitor:
         if network != self.network:
             self.reset_link(network)
         data = {"ts": time.time(), "smart_roaming": self.enabled, "roaming": state,
+                "interface": self.interface,
                 "bssid": current[1] if current else None, "limited": self.quality.limited,
                 "last_roam": self.outcome}
         tmp = self.path.with_suffix(".tmp")
@@ -142,7 +144,7 @@ class RoamingMonitor:
 
     def switch(self, current, uuid, ap):
         self.publish("switching", current)
-        if is_manual_switch_active() or not robot_idle():
+        if self.interface != (self.pin or current_interface()) or is_manual_switch_active() or not robot_idle():
             return "unchanged"
         self.next_scan = time.monotonic() + COOLDOWN
         self.weak_since = self.idle_since = None
@@ -162,7 +164,7 @@ class RoamingMonitor:
                     return "unverified"
         except (OSError, subprocess.SubprocessError):
             return "unverified"
-        if is_manual_switch_active() or not robot_idle():
+        if self.interface != (self.pin or current_interface()) or is_manual_switch_active() or not robot_idle():
             return "unverified"
         # Reuse the saved profile, never set a permanent BSSID or change its password.
         if self.activate(uuid, current[1]):
@@ -173,6 +175,13 @@ class RoamingMonitor:
 
     def tick(self):
         now = time.monotonic()
+        interface = self.pin or current_interface()
+        if self.interface != interface:
+            self.interface = interface
+            self.reset_link(None)
+            self.next_scan = 0
+        if not self.interface:
+            return self.publish("no_adapter", None)
         current = link(self.interface)
         network = current[:2] if current else None
         if network != self.network or self.last_sample is None or now - self.last_sample > 15:

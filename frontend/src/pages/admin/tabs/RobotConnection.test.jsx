@@ -1,6 +1,7 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { act, create } from 'react-test-renderer';
 import { robotConnection, connectionEvent } from './useRobotConnection';
 import { ConnectionButton, ConnectionDetails, ConnectionNotice, WorkflowConnection } from './RobotConnection';
 
@@ -16,6 +17,49 @@ const data = { devices: [pi, wifi], mqtt, transport: 'mqtt' };
 const options = { robotId, hardware: sample(data), rosConnected: false, now };
 const extra = sample({ ssid, bssid, packet_loss_percent: 0, gateway_samples: 12, gateway_rtt_ms: 4.4, internet: true });
 const live = robotConnection({ ...options, extra });
+const adapter = { mode: 'auto', profile: robotId, interface: 'wlx55', kind: 'usb', state: 'active',
+  cards: [{ kind: 'usb' }, { kind: 'onboard' }], controllable: true };
+const dual = { ...data, wifi_adapter: adapter, devices: [pi, { ...wifi, interface: 'wlx55', adapter_kind: 'usb', band: '5 GHz' }] };
+const connected = robotConnection({ ...options, hardware: sample(dual) });
+
+it('shows the active radio separately from preference and ignores a stale reading on another card', () => {
+  const detail = sample({ ...extra.data, interface: 'wlan0', limited: true });
+  const current = robotConnection({ ...options, hardware: sample(dual), extra: detail });
+  expect(current.adapter).toBe(adapter);
+  expect(current.limited).toBeNull();
+  expect(current.packetLoss).toBeNull();
+  const html = renderToStaticMarkup(<ConnectionDetails connection={current} vi />);
+  expect(html).toContain('USB Wi-Fi · wlx55 · 5 GHz');
+  expect(html).toContain('Tự động');
+  expect(connectionEvent({ ...current, iface: 'wlan0' }, current)).toBe('adapter');
+  expect(robotConnection({ ...options, hardware: sample(dual), robotId: 'other' }).adapter).toBeNull();
+  expect(robotConnection({ ...options, hardware: sample(dual), now: now + 20000 }).adapter).toBeNull();
+});
+
+it('requires an explicit Apply, waits for matching hardware data and handles missing adapters', async () => {
+  const fetch = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ confirmed: true, robot_id: robotId, mode: 'onboard' }) });
+  vi.stubGlobal('fetch', fetch);
+  let tree;
+  const render = info => <ConnectionDetails connection={{ ...connected, adapter: info }} vi />;
+  try {
+    act(() => { tree = create(render(adapter)); });
+    const button = () => tree.root.findByType('button');
+    act(() => tree.root.findByType('select').props.onChange({ target: { value: 'onboard' } }));
+    expect(fetch).not.toHaveBeenCalled();
+    await act(async () => button().props.onClick());
+    expect(fetch.mock.calls[0][0]).toBe('/api/v1/operations/robot/wifi-adapter');
+    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ robot_id: robotId, mode: 'onboard' });
+    expect(tree.root.findByType('select').props.disabled).toBe(true);
+    act(() => tree.update(render({ ...adapter, mode: 'onboard', state: 'deferred' })));
+    expect(tree.root.findByType('select').props.disabled).toBe(false);
+    expect(JSON.stringify(tree.toJSON())).toContain('Chờ xe dừng');
+    act(() => tree.update(render({ ...adapter, cards: [{ kind: 'usb' }] })));
+    expect(tree.root.findByProps({ value: 'onboard' }).props.disabled).toBe(true);
+  } finally {
+    act(() => tree?.unmount());
+    vi.unstubAllGlobals();
+  }
+});
 
 describe('Physical map network telemetry', () => {
   it('does not use measurements from a different BSSID on the same network', () => {

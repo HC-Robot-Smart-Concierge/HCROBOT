@@ -5,7 +5,7 @@
 set -euo pipefail
 robot_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$robot_dir"
-files=(scripts/wifi_watchdog.py scripts/wifi_roaming.py scripts/pi_network_status.py scripts/wifi_heatmap.py
+files=(scripts/wifi_watchdog.py scripts/wifi_roaming.py scripts/pi_network_status.py scripts/wifi_heatmap.py scripts/wifi_adapter.py
        scripts/camera_stream.py scripts/lidar_service.py setup_wifi_watchdog_service.sh)
 target="${1:---package}"
 mode="${2:---smart-roaming}"

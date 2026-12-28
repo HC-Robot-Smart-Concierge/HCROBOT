@@ -15,6 +15,13 @@ sys.path.insert(0, str(ROOT))
 from scripts import wifi_heatmap as heat
 
 
+@pytest.fixture(autouse=True)
+def mock_adapter(monkeypatch):
+    card = dict(interface="wlan0", kind="unknown", state="active")
+    monkeypatch.setattr(heat, "adapter_status", lambda: card)
+    return card
+
+
 @pytest.fixture
 def survey(tmp_path, monkeypatch):
     s = SimpleNamespace(now=1700000000, dbm=-64, name="FPTU_Students",
@@ -45,6 +52,22 @@ def test_persists_only_measured_cells_and_aggregates_real_rssi(survey):
     assert not s.store.survey("pi", "hall")["cells"]
     s.now += heat.MAX_AGE + 1
     assert not s.read()["cells"]
+
+
+def test_separate_radios_on_same_map_and_ssid(survey, mock_adapter, monkeypatch):
+    mock_adapter.update(kind="usb", interface="wlx123")
+    radio = heat.iw
+    calls = []
+    monkeypatch.setattr(heat, "iw", lambda iface, op: calls.append(iface) or radio())
+    survey.sample()
+    mock_adapter.update(kind="onboard", interface="wlan0")
+    assert not survey.read()["cells"]
+    survey.dbm = -85
+    survey.sample()
+    assert survey.read()["cells"][0]["dbm"] == -85
+    mock_adapter.update(kind="usb", interface="wlx123")
+    assert survey.read()["cells"][0]["dbm"] == -64
+    assert calls == ["wlx123", "wlan0"]
 
 
 def test_does_not_mix_map_versions_or_ssids(survey):

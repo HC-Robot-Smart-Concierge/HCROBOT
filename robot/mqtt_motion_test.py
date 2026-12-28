@@ -183,10 +183,16 @@ def test_mqtt_tcp_round_trip(tmp_path, monkeypatch):
         safety.command.side_effect = lambda cmd: setattr(safety, "motion", cmd)
         safety.stop.side_effect = lambda: setattr(safety, "motion", "stop")
         from scripts.pi_eco import EcoController
-        from scripts import lidar_service
+        from scripts import lidar_service, wifi_adapter
         monkeypatch.setattr(lidar_service.pi_power_monitor, "get", lambda: {"ext5v_v": 5.01})
+        monkeypatch.setattr(wifi_adapter, "PREFERENCE", tmp_path / "wifi.json")
+        monkeypatch.setattr(wifi_adapter, "WATCH", tmp_path / "watch.json")
+        monkeypatch.setattr(wifi_adapter, "inventory", lambda: [
+            dict(interface="wlx123", kind="usb", metric=600, connected=True)])
+        wifi_adapter.write_json(wifi_adapter.WATCH, dict(ts=time.time(), interface="wlx123", state="active"))
         eco = EcoController(tmp_path / "eco.json")
-        pi = PiMQTTBridge(**cfg, safety=safety, eco=eco, hardware_provider=lambda: {}, pose_provider=lambda: {})
+        pi = PiMQTTBridge(**cfg, safety=safety, eco=eco, pose_provider=lambda: {},
+                          hardware_provider=lambda: {"wifi": {"adapter": wifi_adapter.snapshot()}})
         pi._watchdog.timeout = 0.5
         motions, persons, sensors = [], [], []
         ros.on_motion, ros.on_status = motions.append, sensors.append
@@ -205,6 +211,12 @@ def test_mqtt_tcp_round_trip(tmp_path, monkeypatch):
             assert pi.start()
             await wait_until(lambda: backend.is_robot_online() and sensors and motions and camera._video_link)
             assert not camera.video_limited
+            result = await asyncio.to_thread(backend.publish_system_command, "set_wifi_adapter",
+                                             {"mode": "usb"}, wait_ack_sec=2)
+            assert result["acked"] and result["ack"]["detail"] == "wifi_adapter:usb"
+            await wait_until(lambda: ((backend.get_latest_hardware() or {}).get("wifi") or {})
+                             .get("adapter", {}).get("mode") == "usb")
+            assert backend.get_latest_hardware()["wifi"]["adapter"]["robot_id"] == "sim"
             for mode in ("eco", "normal"):
                 result = await asyncio.to_thread(backend.publish_system_command, "set_eco_mode",
                                                  {"mode": mode}, wait_ack_sec=2)

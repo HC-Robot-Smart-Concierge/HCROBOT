@@ -98,7 +98,7 @@ class EcoRequest(BaseModel):
     mode: Literal["auto", "eco", "normal"]
 
 
-def _eco_state(robot_id):
+def _paired_hardware(robot_id):
     # Never let the dashboard's fallback to the only online robot retarget a command.
     if not robot_id or robot_id != (pi_sync.profile or "RC-001"):
         return None
@@ -106,7 +106,11 @@ def _eco_state(robot_id):
     if (status.get("robot_online") is not True or status.get("broker_connected") is not True
             or status.get("robot_id") != mqtt_bridge.robot_id):
         return None
-    eco = (mqtt_bridge.get_latest_hardware(max_age_sec=6) or {}).get("eco")
+    return mqtt_bridge.get_latest_hardware(max_age_sec=6)
+
+
+def _eco_state(robot_id):
+    eco = (_paired_hardware(robot_id) or {}).get("eco")
     if (not isinstance(eco, dict) or eco.get("robot_id") != mqtt_bridge.robot_id
             or eco.get("mode") not in ("auto", "eco", "normal")
             or not isinstance(eco.get("active"), bool)
@@ -123,6 +127,43 @@ def set_robot_eco_mode(request: EcoRequest):
     result = _confirmed_command("set_eco_mode", {"mode": request.mode})
     if result["detail"] != f"eco_mode:{request.mode}":
         raise HTTPException(502, "Pi chưa xác nhận đúng chế độ đã chọn.")
+    return {"confirmed": True, "mode": request.mode, "robot_id": request.robot_id}
+
+
+class WifiAdapterRequest(BaseModel):
+    robot_id: str = Field(min_length=1, max_length=128)
+    mode: Literal["auto", "usb", "onboard"]
+
+
+def _adapter_state(robot_id):
+    wifi = (_paired_hardware(robot_id) or {}).get("wifi")
+    adapter = wifi.get("adapter") if isinstance(wifi, dict) else None
+    if (not isinstance(adapter, dict) or adapter.get("robot_id") != mqtt_bridge.robot_id
+            or adapter.get("mode") not in ("auto", "usb", "onboard")
+            or not isinstance(adapter.get("cards"), list)
+            or adapter.get("interface") != wifi.get("interface")
+            or type(adapter.get("sampled_at")) not in (float, int)
+            or not -2 <= time.time() - adapter["sampled_at"] <= 10):
+        return None
+    return {**adapter, "profile": robot_id}
+
+
+@router.post("/robot/wifi-adapter", tags=TAG_OPS, dependencies=[Depends(require_admin_fast)])
+async def set_wifi_adapter(request: WifiAdapterRequest):
+    from app.services.workflow_runtime import workflow_runtime
+
+    adapter = _adapter_state(request.robot_id)
+    if not adapter or adapter.get("controllable") is not True or adapter.get("state") == "switching":
+        raise HTTPException(409, "Chưa thể đổi card. Kiểm tra MQTT và dịch vụ Wi-Fi trên Pi.")
+    if request.mode != "auto" and not any(isinstance(c, dict) and c.get("kind") == request.mode
+                                          for c in adapter["cards"]):
+        raise HTTPException(409, "Pi chưa nhận diện được card Wi-Fi đã chọn.")
+    if (mqtt_bridge.get_mission_status().get("state") in ("STARTING", "RUNNING")
+            or (await workflow_runtime.current_workflows(robot_id=request.robot_id)).get("robot")):
+        raise HTTPException(409, "Hãy kết thúc nhiệm vụ trước khi đổi card Wi-Fi.")
+    result = await asyncio.to_thread(_confirmed_command, "set_wifi_adapter", {"mode": request.mode})
+    if result["detail"] != f"wifi_adapter:{request.mode}":
+        raise HTTPException(502, "Pi chưa xác nhận đúng lựa chọn card Wi-Fi.")
     return {"confirmed": True, "mode": request.mode, "robot_id": request.robot_id}
 
 
@@ -647,12 +688,13 @@ async def get_robot_hardware_status(
             "ssid": None,
             "speed": None,
             "latency_ms": None,
-            "endpoint": "wlan0",
+            "endpoint": None,
             "metrics": ["Cần cập nhật Pi 5"],
             "detail": "Cần đồng bộ lidar_service.py mới lên Pi 5 để đọc tên & tốc độ Wi-Fi.",
         })
     else:
         wifi_dict: dict[str, Any] = raw_wifi if isinstance(raw_wifi, dict) else {}
+        adapter = wifi_dict.get("adapter")
         wifi_conn = bool(pi_online and wifi_dict.get("connected"))
         wifi_weak = bool(wifi_conn and wifi_dict.get("status") == "WEAK")
         wifi_ssid = decode_wifi_ssid(wifi_dict.get("ssid")) if wifi_conn else None
@@ -683,12 +725,16 @@ async def get_robot_hardware_status(
             "connected": wifi_conn,
             "status": "degraded" if wifi_weak else ("online" if wifi_conn else "offline"),
             "ssid": wifi_ssid,
+            "bssid": wifi_dict.get("bssid") if wifi_conn else None,
             "speed": wifi_speed,
             "latency_ms": hw_latency_ms if wifi_conn else None,
-            "endpoint": wifi_dict.get("interface") or "wlan0",
+            "endpoint": wifi_dict.get("interface"),
+            "interface": wifi_dict.get("interface"),
+            "adapter_kind": adapter.get("kind") if isinstance(adapter, dict) else None,
+            "band": wifi_dict.get("band") if wifi_conn else None,
             "metrics": wifi_metrics,
             "detail": (
-                f"Tín hiệu Wi-Fi yếu ({wifi_ssid or 'wlan0'})"
+                f"Tín hiệu Wi-Fi yếu ({wifi_ssid or 'Wi-Fi'})"
                 if wifi_weak
                 else (
                     f"Đang kết nối mạng {wifi_ssid}"
@@ -989,6 +1035,7 @@ async def get_robot_hardware_status(
         "total_count": total_count,
         "mqtt": mqtt_status,
         "eco": _eco_state(eco_profile or robot_id),
+        "wifi_adapter": _adapter_state(eco_profile or robot_id),
         "devices": devices,
     }
 

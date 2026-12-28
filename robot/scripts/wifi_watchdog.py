@@ -33,6 +33,10 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 import urllib.request
 from urllib.parse import urlsplit
 
+if __package__ in (None, ""):
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from scripts import wifi_adapter
+
 MANUAL_SWITCH_STATUS_FILE = Path("/tmp/hcrobot_wifi_switch_status.json")
 WATCHDOG_STATUS_FILE = Path("/tmp/hcrobot_wifi_watchdog_status.json")
 
@@ -188,7 +192,7 @@ def is_manual_switch_active(
         data = json.loads(status_file.read_text(encoding="utf-8"))
     except Exception:
         return False
-    if data.get("state") != "switching":
+    if data.get("state") not in ("scheduled", "switching", "rolling_back"):
         return False
 
     updated_ts: Optional[float] = None
@@ -226,7 +230,7 @@ def write_watchdog_status(
         pass
 
 
-def get_wifi_device_state(nmcli_runner: Callable[..., Any] = run_nmcli) -> Tuple[Optional[str], str, Optional[str]]:
+def get_wifi_device_state(nmcli_runner=run_nmcli, interface=None) -> Tuple[Optional[str], str, Optional[str]]:
     """Return (wifi_iface, dev_state, active_connection_name)."""
     proc = nmcli_runner(["-t", "-f", "DEVICE,TYPE,STATE,CONNECTION", "dev", "status"], timeout=8)
     if proc.returncode != 0:
@@ -235,17 +239,18 @@ def get_wifi_device_state(nmcli_runner: Callable[..., Any] = run_nmcli) -> Tuple
         if not raw.strip():
             continue
         parts = split_terse(raw)
-        if len(parts) >= 4 and parts[1] == "wifi":
+        if len(parts) >= 4 and parts[1] == "wifi" and (not interface or parts[0] == interface):
             conn = parts[3].strip()
             return parts[0].strip(), parts[2].strip(), (conn if conn and conn != "--" else None)
     return None, "missing", None
 
 
-def scan_nearby_ssids(nmcli_runner: Callable[..., Any] = run_nmcli) -> Dict[str, int]:
+def scan_nearby_ssids(nmcli_runner, interface) -> Dict[str, int]:
     """Return {ssid: best_signal_percent} for Wi-Fi networks currently in range."""
-    proc = nmcli_runner(["-t", "-f", "SSID,SIGNAL", "dev", "wifi", "list", "--rescan", "yes"], timeout=15)
+    args = ["-t", "-f", "SSID,SIGNAL", "dev", "wifi", "list", "ifname", interface, "--rescan"]
+    proc = nmcli_runner([*args, "yes"], timeout=15)
     if proc.returncode != 0:
-        proc = nmcli_runner(["-t", "-f", "SSID,SIGNAL", "dev", "wifi", "list", "--rescan", "no"], timeout=8)
+        proc = nmcli_runner([*args, "no"], timeout=8)
     if proc.returncode != 0:
         return {}
     nearby: Dict[str, int] = {}
@@ -311,6 +316,7 @@ def list_saved_wifi_profiles(nmcli_runner: Callable[..., Any] = run_nmcli) -> Li
                 "ssid": ssid,
                 "uuid": uuid,
                 "active": bool(device and device != "--"),
+                "device": device,
                 "autoconnect": autoconnect,
                 "priority": priority,
             }
@@ -347,6 +353,127 @@ def select_failover_candidates(
     return candidates
 
 
+class AdapterManager:
+    """Run only in the serial watchdog loop. Never interrupt a working link to probe a USB radio."""
+    def __init__(self, pin=None):
+        self.pin = pin
+        self.pending = None
+        self.idle_since = None
+        self.failed = None
+        self.retry_at = 0
+
+    def _report(self, state, interface, changed):
+        wifi_adapter.write_json(wifi_adapter.WATCH, dict(ts=time.time(), interface=interface,
+                                pin=self.pin, changed_at=changed, state=state))
+        return state
+
+    @staticmethod
+    def _idle():
+        return not is_manual_switch_active() and robot_idle() is True
+
+    @staticmethod
+    def _up(uuid, name):
+        return run_nmcli(["--wait", "12", "connection", "up", "uuid", uuid,
+                          "ifname", name], timeout=15).returncode == 0
+
+    @staticmethod
+    def _metric(name, value):
+        return run_nmcli(["device", "modify", name, "ipv4.route-metric", str(value)], timeout=6).returncode == 0
+
+    def _switch(self, current, target, mode, changed):
+        old, new = current["interface"], target["interface"]
+        _, state, _ = get_wifi_device_state(run_nmcli, new)
+        if state not in ("connected", "disconnected"):
+            return "unmanaged"
+        if state == "connected":
+            if target["metric"] is None or current["metric"] is None or current["metric"] <= 1:
+                return "fallback"
+            if mode == "auto":
+                from scripts.wifi_roaming import link, WEAK_DBM
+                candidate = link(new)
+                if not candidate or candidate[2] <= WEAK_DBM:
+                    return "fallback"
+            # Adjust only the active connection. Leave the saved profiles and the old link intact.
+            def apply():
+                return self._metric(new, current["metric"] - 1)
+            def rollback():
+                return self._metric(new, target["metric"])
+        else:
+            # Only an explicit operator preference may move the current saved profile.
+            if mode == "auto" or not self._idle():
+                return "fallback"
+            active = next((p for p in list_saved_wifi_profiles(run_nmcli) if p["device"] == old), None)
+            if not active or not self._idle() or active["ssid"] not in scan_nearby_ssids(run_nmcli, new):
+                return "fallback"
+            def apply():
+                return self._up(active["uuid"], new)
+            def rollback():
+                return self._up(active["uuid"], old)
+        latest, wanted = wifi_adapter.choose(wifi_adapter.inventory(), mode)
+        if (latest != current or wanted != target or wifi_adapter.preference() != (mode, changed)
+                or not self._idle()):
+            return "deferred"
+        self._report("switching", old, changed)
+        try:
+            if apply():
+                for delay in (2, 3):
+                    time.sleep(delay)
+                    if is_manual_switch_active():
+                        return "unverified"
+                    actual, _ = wifi_adapter.choose(wifi_adapter.inventory(), mode)
+                    if (actual and actual["interface"] == new and actual["metric"] is not None
+                            and read_bssid(new) and has_internet(http_timeout=1, tcp_timeout=.8)
+                            and services_ready(service_checks())):
+                        return "active"
+        except (OSError, subprocess.SubprocessError):
+            logger.warning("Wi-Fi adapter verification failed on %s", new)
+        if not self._idle() or wifi_adapter.preference() != (mode, changed):
+            return "unverified"
+        actual, _ = wifi_adapter.choose(wifi_adapter.inventory(), mode)
+        if actual != current or state == "connected":
+            if not rollback():
+                return "unverified"
+            actual, _ = wifi_adapter.choose(wifi_adapter.inventory(), mode)
+        if actual and actual["interface"] == old and actual["connected"] and read_bssid(old):
+            return "restored"
+        return "unverified"
+
+    def tick(self):
+        mode, changed = wifi_adapter.preference()
+        current, target = wifi_adapter.choose(wifi_adapter.inventory(), mode, self.pin)
+        interface = (current or {}).get("interface")
+        now = time.monotonic()
+        key = (interface, (target or {}).get("interface"), mode, changed)
+        if self.pending != key:
+            self.pending, self.idle_since = key, None
+        if self.pin:
+            return self._report("pinned", interface, changed)
+        if (not current or not current["connected"] or not target
+                or (mode == "auto" and not target["connected"]) or current == target):
+            self.idle_since = None
+            state = "active" if current and current["connected"] and (mode == "auto" or current == target) else "fallback"
+            return self._report(state, interface, changed)
+        if self.failed == key and now < self.retry_at:
+            return self._report(self.outcome, interface, changed)
+        if not self._idle():
+            self.idle_since = None
+            return self._report("deferred", interface, changed)
+        if self.idle_since is None:
+            self.idle_since = now
+        if now - self.idle_since < 5:
+            return self._report("pending", interface, changed)
+        self.idle_since = None
+        try:
+            outcome = self._switch(current, target, mode, changed)
+        except (OSError, subprocess.SubprocessError):
+            logger.warning("Could not verify Wi-Fi adapter change")
+            outcome = "unverified"
+        if outcome not in ("active", "deferred"):
+            self.failed, self.outcome, self.retry_at = key, outcome, now + 300
+        actual, _ = wifi_adapter.choose(wifi_adapter.inventory(), mode)
+        return self._report(outcome, (actual or {}).get("interface"), changed)
+
+
 class WifiWatchdog:
     def __init__(
         self,
@@ -358,7 +485,7 @@ class WifiWatchdog:
         cooldown_sec: int = DEFAULT_COOLDOWN_SEC,
         all_failed_backoff_sec: int = DEFAULT_ALL_FAILED_BACKOFF_SEC,
         internet_checker: Callable[[], bool] = has_internet,
-        interface: str = "wlan0",
+        interface: Optional[str] = None,
         nmcli_runner: Callable[..., Any] = run_nmcli,
         sleep_fn: Callable[[float], None] = time.sleep,
         clock_fn: Callable[[], float] = time.time,
@@ -373,7 +500,7 @@ class WifiWatchdog:
         self.all_failed_backoff_sec = max(15, int(all_failed_backoff_sec))
 
         self.internet_checker = internet_checker
-        self.interface = interface
+        self.pin = self.interface = interface
         self.ap = None
         self.last_checks = {}
         self.deferred = False
@@ -399,7 +526,8 @@ class WifiWatchdog:
             return False
 
     def _can_switch(self):
-        if not is_manual_switch_active(self.manual_switch_file, now_ts=self.clock_fn()) and robot_idle() is True:
+        if (self.interface and self.interface == (self.pin or wifi_adapter.current_interface())
+                and not is_manual_switch_active(self.manual_switch_file, now_ts=self.clock_fn()) and robot_idle() is True):
             return True
         self.deferred = True
         write_watchdog_status("deferred", "Chờ robot dừng và kết thúc đổi mạng thủ công.",
@@ -410,9 +538,9 @@ class WifiWatchdog:
         before = read_bssid(self.interface)
         checks = {"internet": self.internet_checker(), **service_checks()}
         after = read_bssid(self.interface)
-        if before != after:
+        if before != after or self.interface != (self.pin or wifi_adapter.current_interface()):
             return None
-        return {"bssid": after, **checks}
+        return {"interface": self.interface, "bssid": after, **checks}
 
     def _verify_after_switch(self, uuid):
         for delay in (self.verify_delay_sec, 2):
@@ -423,7 +551,8 @@ class WifiWatchdog:
             if checks:
                 self.last_checks = checks
                 if (checks["bssid"] and checks["internet"] and services_ready(checks)
-                        and any(p["active"] and p["uuid"] == uuid for p in list_saved_wifi_profiles(self.nmcli_runner))
+                        and any(p["active"] and p["uuid"] == uuid and p["device"] == self.interface
+                                for p in list_saved_wifi_profiles(self.nmcli_runner))
                         and read_bssid(self.interface) == checks["bssid"]):
                     return checks
         return None
@@ -431,11 +560,14 @@ class WifiWatchdog:
     def attempt_failover(self) -> bool:
         self.deferred = False
         now_ts = self.clock_fn()
-        wifi_iface, dev_state, active_conn = get_wifi_device_state(self.nmcli_runner)
-        saved_profiles = list_saved_wifi_profiles(self.nmcli_runner)
+        wifi_iface, dev_state, active_conn = get_wifi_device_state(self.nmcli_runner, self.interface)
+        if not wifi_iface or dev_state not in ("connected", "disconnected"):
+            return False
+        saved_profiles = [p for p in list_saved_wifi_profiles(self.nmcli_runner)
+                          if not p["active"] or p["device"] == wifi_iface]
         if not self._can_switch():
             return False
-        nearby_ssids = scan_nearby_ssids(self.nmcli_runner)
+        nearby_ssids = scan_nearby_ssids(self.nmcli_runner, wifi_iface)
 
         active_profile = next((p for p in saved_profiles if p["active"]), None)
         if active_profile is None and active_conn:
@@ -506,6 +638,7 @@ class WifiWatchdog:
                 status_file=self.status_file,
                 from_ssid=orig_ssid,
                 to_ssid=cand["ssid"],
+                interface=self.interface,
                 bssid=read_bssid(self.interface),
             )
 
@@ -554,6 +687,13 @@ class WifiWatchdog:
 
     def tick(self) -> str:
         """Execute one watchdog check cycle. Returns status string."""
+        interface = self.pin or wifi_adapter.current_interface()
+        if interface != self.interface:
+            self.interface, self.ap = interface, None
+            self.last_checks, self.cooldowns = {}, {}
+            self.consecutive_failures = self.next_failover_allowed_at = 0
+        if not self.interface:
+            return "no_adapter"
         now_ts = self.clock_fn()
         if is_manual_switch_active(self.manual_switch_file, now_ts=now_ts):
             self.consecutive_failures = 0
@@ -572,13 +712,12 @@ class WifiWatchdog:
             if self.consecutive_failures > 0:
                 logger.info("Internet recovered after %d failed check(s).", self.consecutive_failures)
             self.consecutive_failures = 0
-            wifi_iface, _, active_conn = get_wifi_device_state(self.nmcli_runner)
+            _, _, active_conn = get_wifi_device_state(self.nmcli_runner, self.interface)
             state = "online" if services_ready(checks) else "service_degraded"
             write_watchdog_status(
                 state,
                 "Có Internet." if state == "online" else "Có Internet, cần kiểm tra backend hoặc MQTT.",
                 status_file=self.status_file,
-                interface=wifi_iface,
                 active_connection=active_conn,
                 **checks,
             )
@@ -623,7 +762,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--once", action="store_true", help="Run one check cycle and exit")
     parser.add_argument("--smart-roaming", action="store_true", help="Enable guarded same-SSID AP switching")
     parser.add_argument("--link-monitor", action="store_true", help="Adapt video and admin traffic to Wi-Fi quality")
-    parser.add_argument("--interface", default="wlan0", help="Wi-Fi interface for link monitoring and roaming")
+    parser.add_argument("--interface", help="Pin an interface instead of automatic selection and Admin preferences")
     args = parser.parse_args(argv)
 
     logging.basicConfig(
@@ -670,8 +809,15 @@ def main(argv: Optional[List[str]] = None) -> int:
         sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
         from scripts.wifi_roaming import RoamingMonitor
         monitor = RoamingMonitor(args.smart_roaming, args.interface)
-    next_check = next_sample = 0
+    manager = AdapterManager(args.interface)
+    next_check = next_sample = next_adapter = 0
     while not stop_requested:
+        if time.monotonic() >= next_adapter:
+            try:
+                manager.tick()
+            except (OSError, subprocess.SubprocessError, ValueError) as exc:
+                logger.warning("Cannot select Wi-Fi adapter: %s", exc)
+            next_adapter = time.monotonic() + 3
         # Serialize profile failover and roaming. Sampling must not increment the WAN failure count.
         if time.monotonic() >= next_check:
             try:

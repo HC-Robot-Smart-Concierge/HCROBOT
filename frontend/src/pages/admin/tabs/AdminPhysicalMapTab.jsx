@@ -679,6 +679,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
   const heatmapTarget = connectionMode === 'pi5' ? networkTarget : null;
   const [hoveredWifi, setHoveredWifi] = useState(null);
   const heatmap = useWifiHeatmap({
+    iface: connection.iface, adapterKind: connection.kind,
     target: heatmapTarget, robot: selectedRobotId, map: mapConfig.mapId, limited: connection.limited || connection.eco?.active,
     version: piNav && piMission.map_id === mapConfig.mapId ? piMission.map_version : undefined,
   });

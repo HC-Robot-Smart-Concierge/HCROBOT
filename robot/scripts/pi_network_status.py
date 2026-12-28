@@ -11,6 +11,7 @@ from pathlib import Path
 import time
 
 from scripts.wifi_watchdog import MANUAL_SWITCH_STATUS_FILE, WATCHDOG_STATUS_FILE, has_internet
+from scripts.wifi_adapter import watch_status
 
 LINK_STATUS = Path("/run/hcrobot-wifi-link.json")
 
@@ -38,7 +39,10 @@ class BandwidthLimit:
         now = time.monotonic()
         if now >= self.next_read:
             self.next_read = now + 1
-            self.limited = local_link_status().get("limited") is True
+            link = local_link_status()
+            watch = watch_status()
+            self.limited = (link.get("limited") is True
+                            and (not watch or link.get("interface") == watch.get("interface")))
         return self.limited
 
 
@@ -54,8 +58,9 @@ def recent_sample(path, now, max_age):
     return {}
 
 
-def same_ap(sample, bssid):
-    return bool(bssid) and str(sample.get("bssid") or "").lower() == bssid
+def same_ap(sample, bssid, interface):
+    return (bool(bssid) and sample.get("interface") == interface
+            and str(sample.get("bssid") or "").lower() == bssid)
 
 
 def gateway_sample(interface):
@@ -121,11 +126,12 @@ class NetworkStatus:
             wall = time.time()
             watchdog = recent_sample(WATCHDOG_STATUS_FILE, wall, 35)
             link = local_link_status()
-            if not same_ap(link, bssid):
+            if not same_ap(link, bssid, interface):
                 link = {}
-            if not same_ap(watchdog, bssid):
+            if not same_ap(watchdog, bssid, interface):
                 watchdog = {}
-            switching = (watchdog.get("state") == "switching"
+            switching = ((wifi.get("adapter") or {}).get("state") == "switching"
+                         or watchdog.get("state") == "switching"
                          or recent_sample(MANUAL_SWITCH_STATUS_FILE, wall, 60).get("state") == "switching"
                          or link.get("roaming") == "switching")
             # Reuse the watchdog's check. Standalone monitoring never starts failover.
@@ -139,6 +145,7 @@ class NetworkStatus:
                 self._internet_at = now
 
             self._sample = {
+                "interface": interface, "band": wifi.get("band"),
                 "ssid": wifi.get("ssid"), "bssid": bssid,
                 "signal_dbm": wifi.get("signal_dbm"), "signal_percent": wifi.get("signal_percent"),
                 "backend": None if switching else watchdog.get("backend"),

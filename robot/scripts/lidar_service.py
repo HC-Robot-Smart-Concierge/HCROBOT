@@ -59,6 +59,7 @@ if ROBOT_DIR not in sys.path:
 from scripts.pi_battery_estimator import PiBatteryEstimator  # noqa: E402
 from scripts.pi_power_monitor import PiPowerMonitor  # noqa: E402
 from scripts.pi_network_status import BandwidthLimit, NetworkStatus  # noqa: E402
+from scripts.wifi_adapter import snapshot as wifi_adapter_status  # noqa: E402
 from scripts.wifi_heatmap import PoseSampler, WifiHeatmap  # noqa: E402
 from scripts.wifi_watchdog import split_terse  # noqa: E402
 from scripts.zone_geometry import polygon_geometry  # noqa: E402
@@ -2881,15 +2882,13 @@ def get_pi_power():
 
 def _read_pi_wifi_status() -> Dict[str, Any]:
     """Đọc tình trạng kết nối, tên SSID và tốc độ liên kết Wi-Fi của Raspberry Pi 5."""
-    import glob
     import re
     import subprocess
 
-    iface = "wlan0"
-    if not os.path.exists(f"/sys/class/net/{iface}"):
-        wl_candidates = sorted(glob.glob("/sys/class/net/wl*"))
-        if wl_candidates:
-            iface = os.path.basename(wl_candidates[0])
+    adapter = wifi_adapter_status()
+    iface = adapter["interface"]
+    if not iface:
+        return {"connected": False, "interface": None, "status": "OFFLINE", "adapter": adapter}
 
     operstate = ""
     try:
@@ -2945,7 +2944,7 @@ def _read_pi_wifi_status() -> Dict[str, Any]:
     if not ssid or tx_mbps is None:
         try:
             proc = subprocess.run(
-                ["nmcli", "-t", "-f", "ACTIVE,SSID,SIGNAL,RATE,BSSID", "dev", "wifi", "list",
+                ["nmcli", "-t", "-f", "ACTIVE,SSID,SIGNAL,RATE,BSSID,FREQ", "dev", "wifi", "list",
                  "ifname", iface, "--rescan", "no"],
                 env={**os.environ, "LC_ALL": "C"},
                 capture_output=True,
@@ -2966,6 +2965,8 @@ def _read_pi_wifi_status() -> Dict[str, Any]:
                             bssid = parts[4].lower()
                         if signal_percent is None and parts[2].isdigit():
                             signal_percent = int(parts[2])
+                        if not band and len(parts) > 5 and (freq := re.match(r"(\d+)", parts[5])):
+                            band = "5 GHz" if int(freq[1]) >= 4900 else "2.4 GHz"
                         if tx_mbps is None:
                             m_rate = re.search(r"([0-9]+(?:\.[0-9]+)?)", parts[3])
                             if m_rate:
@@ -3011,6 +3012,7 @@ def _read_pi_wifi_status() -> Dict[str, Any]:
         "status": "WEAK" if weak else ("LIVE" if connected else "OFFLINE"),
         "connected": connected,
         "interface": iface,
+        "adapter": adapter,
         "ssid": ssid,
         "bssid": bssid,
         "tx_mbps": tx_mbps,
@@ -3034,6 +3036,7 @@ async def roaming_ready():
     ready = (getattr(slam_core.pi_motor, "motion", None) == "stop"
              and getattr(slam_core.safety, "motion", None) == "stop"
              and getattr(bridge, "_owner", "unknown") is None
+             and time.monotonic() - getattr(bridge, "_last_intent", float("-inf")) >= 5
              and not (slam_core.is_exploring or slam_core.is_navigating or slam_core.is_workflow_running)
              and not (slam_core._motion_thread and slam_core._motion_thread.is_alive()))
     return {"ready": bool(ready), "mqtt": getattr(bridge, "connected", None)}

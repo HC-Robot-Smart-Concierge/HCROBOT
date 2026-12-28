@@ -10,6 +10,7 @@ import subprocess
 import time
 
 from scripts.wifi_roaming import iw, parse_link
+from scripts.wifi_adapter import snapshot as adapter_status
 
 LOG = logging.getLogger(__name__)
 CELL = 0.5
@@ -37,12 +38,22 @@ class WifiHeatmap:
         self.prune_at = 0
         self.probed_at = self.pose_at = self.measured_at = float("-inf")
 
+    def _database(self, adapter):
+        # Keep the old unlabelled observations intact. Different radios can give
+        # quite different RSSI readings at the same cell on the same SSID.
+        kind = adapter["kind"]
+        return self.path.with_suffix(f".{kind}.sqlite3") if kind in ("usb", "onboard") else self.path
+
     def measure(self, robot, message, issued):
         """Called by a worker thread. The echo deadline uses the Pi clock only."""
         if not robot or not valid_pose(message) or not 0 <= time.monotonic() - issued <= 0.8:
             return
         self.pose_at = issued
-        raw = iw("wlan0", "link")
+        adapter = adapter_status()
+        iface = adapter["interface"]
+        if not iface or adapter["state"] == "switching":
+            return
+        raw = iw(iface, "link")
         if time.monotonic() - issued > 1:
             return
         if raw.strip() == "Not connected.":
@@ -57,11 +68,11 @@ class WifiHeatmap:
         key = (robot, message["map"], message.get("version", ""), ssid, x, y)
         now = int(time.time())
         # Avoid giving a long stop disproportionate weight or wearing out the SD card.
-        if key == self.last and 0 <= now - self.last_at < 30:
+        if (iface, key) == self.last and 0 <= now - self.last_at < 30:
             self.measured_at = issued
             return
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        with closing(sqlite3.connect(self.path, timeout=0.4)) as db, db:
+        with closing(sqlite3.connect(self._database(adapter), timeout=0.4)) as db, db:
             db.execute("""CREATE TABLE IF NOT EXISTS cells (
                 robot TEXT, map_id TEXT, version TEXT, ssid TEXT, x INTEGER, y INTEGER,
                 day INTEGER, total INTEGER, samples INTEGER, seen INTEGER,
@@ -74,7 +85,7 @@ class WifiHeatmap:
                 db.execute("""DELETE FROM cells WHERE rowid IN
                     (SELECT rowid FROM cells ORDER BY seen DESC LIMIT -1 OFFSET ?)""", (MAX_ROWS,))
                 self.prune_at = now + 300
-        self.last, self.last_at = key, now
+        self.last, self.last_at = (iface, key), now
         self.measured_at = issued
 
     def collector(self):
@@ -88,11 +99,14 @@ class WifiHeatmap:
         return "measuring"
 
     def survey(self, robot, map_id, version=None, ssid=None):
+        adapter = adapter_status()
+        path = self._database(adapter)
         result = {"map_id": map_id, "robot_id": robot, "cell_m": CELL,
+                  "interface": adapter["interface"], "adapter_kind": adapter["kind"],
                   "collector": self.collector(), "networks": [], "cells": []}
-        if not robot or not self.path.is_file():
+        if not robot or not adapter["interface"] or not path.is_file():
             return result
-        with closing(sqlite3.connect(self.path.as_uri() + "?mode=ro", uri=True, timeout=0.5)) as db:
+        with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=0.5)) as db:
             scope = (robot, map_id, int(time.time()) - MAX_AGE)
             if version is None:
                 row = db.execute("""SELECT version FROM cells WHERE robot=? AND map_id=? AND seen>=?

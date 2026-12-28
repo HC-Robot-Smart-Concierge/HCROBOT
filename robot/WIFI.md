@@ -1,5 +1,21 @@
 # Wi-Fi của robot
 
+## Chọn card trên bản đồ
+
+Mở **Bản đồ & Khu vực → Wi-Fi → Ưu tiên**, chọn chế độ và bấm **Áp dụng**. Có thể thao tác tương tự trong mục **Kết nối robot** của workflow. Xem dòng **Card Wi-Fi** để đối chiếu card Pi đang đo, tên giao diện và băng tần. Pi xác nhận lưu lựa chọn qua MQTT trước khi watchdog kiểm tra điều kiện đổi kết nối.
+
+| Chế độ | Cách hoạt động |
+| --- | --- |
+| Tự động | Theo đường IPv4 hiện tại. Khi hai card đều có đường mạng, ưu tiên USB nếu tín hiệu trên −76 dBm và kiểm tra kết nối thành công. Nếu chỉ có một card đang kết nối, Pi giữ card đó. |
+| USB Wi-Fi | Ưu tiên thiết bị trên bus USB, kể cả khi hệ điều hành đặt tên là `wlan0` hoặc `wlx…`. |
+| Tích hợp | Ưu tiên Wi-Fi SDIO của Pi 5. Nếu firmware tắt card, lựa chọn này không khả dụng. |
+
+Pi lưu ưu tiên trong `/var/lib/hcrobot/wifi-adapter.json`. Khi hai card đã kết nối, watchdog thử đổi ưu tiên đường IPv4 tạm thời qua NetworkManager. Nếu chọn thủ công một card chưa kết nối, Pi chỉ thử dùng lại cấu hình đang chạy khi card đích thấy cùng SSID. Việc này có thể làm gián đoạn SSH. Chỉ thực hiện khi xe đã đỗ. Nếu kết nối mới không đạt, watchdog thử khôi phục khi xe vẫn đứng yên và không có thao tác đổi mạng khác. Sau một lần thất bại, Pi chờ 5 phút trước lần thử tiếp theo.
+
+Khi rút USB, dịch vụ theo card còn hoạt động. Nếu không còn Wi-Fi, robot cần một card được bật và có cấu hình mạng phù hợp để kết nối lại. Không tự mở card bị vô hiệu hóa trong firmware hay NetworkManager. Tùy chọn dòng lệnh `--interface` ghim giao diện và khóa thay đổi từ Admin.
+
+Mỗi loại card có tệp Heatmap riêng để tránh trộn số đo. Dữ liệu cũ chưa ghi loại card vẫn được giữ trong tệp gốc. Khi chuyển loại card, phần bản đồ chưa có số đo sẽ trống cho tới khi robot chạy qua.
+
 ## Cập nhật một lần
 
 Đỗ xe, kết thúc nhiệm vụ và kiểm tra đúng máy trước khi cập nhật. Cập nhật frontend theo quy trình hiện có. Trên laptop, mở Git Bash tại thư mục dự án và thay `user@pi-host` bằng tài khoản và địa chỉ SSH của Pi.
@@ -8,7 +24,9 @@
 bash robot/scripts/deploy_wifi.sh user@pi-host --smart-roaming
 ```
 
-Script dùng SCP và SSH để gửi gói mạng, kiểm tra checksum, sao lưu các tệp sắp thay và bật dịch vụ Wi-Fi. Thư mục mặc định là `~/HCROBOT/robot`. Pi cần NetworkManager, `nmcli`, `iw`, `ip`, `ping`, Python 3 và quyền sudo. Giao diện mặc định là `wlan0`. Không chép mật khẩu, bản đồ hoặc `settings.yaml`.
+Script dùng SCP và SSH để gửi gói mạng, kiểm tra checksum, sao lưu các tệp sắp thay và bật dịch vụ Wi-Fi. Thư mục mặc định là `~/HCROBOT/robot`. Pi cần NetworkManager, `nmcli`, `iw`, `ip`, `ping`, Python 3 và quyền sudo. Không chép mật khẩu, bản đồ hoặc `settings.yaml`.
+
+Để đổi card từ Admin, cần cập nhật cả backend và mã robot trên Pi, bao gồm `robot/mqtt_bridge.py` và `robot/scripts/wifi_adapter.py` từ cùng phiên bản. Gói Wi-Fi riêng chỉ cập nhật phần giám sát và tự chọn. Nếu đã pull mã trên Pi, có thể dùng `bash robot/setup_wifi_watchdog_service.sh --smart-roaming` từ thư mục gốc dự án để cập nhật dịch vụ. Kiểm tra `systemctl status hcrobot-wifi-watchdog` sau khi cài.
 
 Khi xe đã đỗ và không có nhiệm vụ, nạp lại tiến trình robot để dùng API và camera mới. Nếu đang chạy bằng systemd, dùng lệnh sau trên Pi.
 

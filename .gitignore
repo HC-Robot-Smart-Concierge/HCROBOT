@@ -72,6 +72,7 @@ robot/tests/*
 !robot/tests/test_wifi_roaming.py
 !robot/tests/test_wifi_heatmap.py
 !robot/tests/test_wifi_watchdog.py
+!robot/tests/test_wifi_adapter.py
 *.log
 **/*.log
 scratch/

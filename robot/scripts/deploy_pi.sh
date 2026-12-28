@@ -14,7 +14,7 @@ PI="${PI:-phuc@100.93.152.7}"
 REMOTE_DIR="${REMOTE_DIR:-HCROBOT/robot}"   # tính từ thư mục home trên Pi
 ROBOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 FILES=(main.py mqtt_bridge.py pi_wifi_radio.py obstacle_safety.py lidar_safety.py pi_mqtt.py motion_watchdog.py motor_controller.py ultrasonic_serial.py settings.yaml
-       scripts/pi_eco.py scripts/pi_power_monitor.py
+       scripts/pi_eco.py scripts/pi_power_monitor.py scripts/wifi_adapter.py
        scripts/pi_network_status.py scripts/wifi_watchdog.py scripts/wifi_roaming.py scripts/wifi_heatmap.py setup_wifi_watchdog_service.sh scripts/lidar_service.py scripts/camera_stream.py scripts/person_vision.py scripts/setup_person_vision.sh
        src/hc_robot_client/hc_robot_client/nodes/person_detection_node.py)
 STAMP="$(date +%Y%m%d-%H%M%S)"
@@ -70,7 +70,7 @@ echo "== Kiểm tra trên Pi"
 ssh "$PI" bash -s -- "$REMOTE_DIR" <<'EOS'
 cd "$1"
 python3 -m py_compile main.py mqtt_bridge.py pi_wifi_radio.py obstacle_safety.py lidar_safety.py pi_mqtt.py motion_watchdog.py motor_controller.py scripts/lidar_service.py \
-  scripts/pi_eco.py scripts/pi_power_monitor.py \
+  scripts/pi_eco.py scripts/pi_power_monitor.py scripts/wifi_adapter.py \
   scripts/pi_network_status.py scripts/wifi_watchdog.py scripts/wifi_roaming.py scripts/wifi_heatmap.py scripts/camera_stream.py scripts/person_vision.py \
   && echo "   Cú pháp Python: OK"
 python3 - <<'PY'

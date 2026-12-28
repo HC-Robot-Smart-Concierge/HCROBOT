@@ -62,7 +62,27 @@ class Pi5WifiAddProfileRequest(BaseModel):
         return self
 
 
-_SSH_WIFI_SCAN_SCRIPT = r"""
+_SSH_WIFI_ADAPTER = r"""
+import json, re, time
+from pathlib import Path
+
+def monitored_adapter():
+    try:
+        state = json.loads(Path("/run/hcrobot-wifi-adapter.json").read_text())
+        iface = state["interface"]
+        if (0 <= time.time() - state["ts"] <= 45 and isinstance(iface, str)
+                and re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,14}", iface)
+                and (Path("/sys/class/net") / iface).is_dir()):
+            return iface
+    except (KeyError, OSError, TypeError, ValueError):
+        pass
+    return None
+
+wifi_iface = monitored_adapter()
+"""
+
+
+_SSH_WIFI_SCAN_SCRIPT = _SSH_WIFI_ADAPTER + r"""
 import json, os, socket, subprocess, sys
 from pathlib import Path
 
@@ -103,9 +123,8 @@ def parse_int(val, default=0):
         return default
 
 # Detect wifi interface
-wifi_iface = None
 dev_proc = run_nmcli(["-t", "-f", "DEVICE,TYPE,STATE,CONNECTION", "dev", "status"], timeout=6)
-if dev_proc.returncode == 0:
+if not wifi_iface and dev_proc.returncode == 0:
     for raw in dev_proc.stdout.splitlines():
         if not raw.strip():
             continue
@@ -152,20 +171,22 @@ if con_proc.returncode == 0:
             "ssid": ssid,
             "uuid": uuid,
             "device": device or None,
-            "active": bool(device and device != "--"),
+            "active": device == wifi_iface if wifi_iface else bool(device and device != "--"),
             "autoconnect": autoconnect,
             "priority": priority,
         })
 
 # Nearby Wi-Fi scan
 wifi_args = ["-t", "-f", "IN-USE,SSID,SIGNAL,SECURITY,FREQ", "dev", "wifi", "list"]
+if wifi_iface:
+    wifi_args.extend(["ifname", wifi_iface])
 if rescan:
     wifi_args.extend(["--rescan", "yes"])
 else:
     wifi_args.extend(["--rescan", "no"])
 scan_proc = run_nmcli(wifi_args, timeout=14)
 if scan_proc.returncode != 0 and rescan:
-    scan_proc = run_nmcli(["-t", "-f", "IN-USE,SSID,SIGNAL,SECURITY,FREQ", "dev", "wifi", "list", "--rescan", "no"], timeout=8)
+    scan_proc = run_nmcli([*wifi_args[:-1], "no"], timeout=8)
 
 by_ssid = {}
 active_ssid = None
@@ -285,7 +306,7 @@ print(json.dumps({
 """
 
 
-_SSH_WIFI_SWITCH_LAUNCHER = r"""
+_SSH_WIFI_SWITCH_LAUNCHER = _SSH_WIFI_ADAPTER + r"""
 import base64, json, subprocess, sys
 from pathlib import Path
 
@@ -349,6 +370,8 @@ for raw in con_proc.stdout.splitlines():
                 autoconnect = v.lower() in ("yes", "true", "1")
             elif k == "connection.autoconnect-priority":
                 pri = parse_int(v, 0)
+    if wifi_iface and device not in ("", "--", wifi_iface):
+        continue
     saved.append({"name": name, "ssid": ssid, "uuid": uuid, "active": bool(device and device != "--"), "autoconnect": autoconnect, "priority": pri})
 
 target_ssid = str(payload["ssid"]).strip()
@@ -381,6 +404,7 @@ else:
     new_priority = existing_target["priority"] if existing_target else 0
 
 plan = {
+    "interface": wifi_iface,
     "target_ssid": target_ssid,
     "target_connection": existing_target["name"] if existing_target else None,
     "target_uuid": existing_target["uuid"] if existing_target else None,
@@ -397,13 +421,14 @@ plan = {
     "sudo_password": SUDO_PW,
 }
 
-worker_code = '''
+worker_code = r'''
 import json, socket, subprocess, sys, time
 from datetime import datetime, timezone
 from pathlib import Path
 
 STATUS_FILE = Path("/tmp/hcrobot_wifi_switch_status.json")
 plan = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+ifargs = ["ifname", plan["interface"]] if plan.get("interface") else []
 try:
     Path(sys.argv[1]).unlink()
 except OSError:
@@ -439,11 +464,11 @@ def run_nmcli(args, timeout=25):
 
 def check_connectivity(expected_ssid):
     # 1. Confirm Wi-Fi active on expected SSID
-    w = run_nmcli(["-t", "-f", "ACTIVE,SSID", "dev", "wifi"], timeout=8)
+    w = run_nmcli(["-t", "-f", "ACTIVE,SSID", "dev", "wifi", "list", *ifargs, "--rescan", "no"], timeout=8)
     on_target = False
     if w.returncode == 0:
         for line in w.stdout.splitlines():
-            if line.startswith("yes:") and line[4:].replace("\\\\:", ":") == expected_ssid:
+            if line.startswith("yes:") and line[4:].replace("\\:", ":") == expected_ssid:
                 on_target = True
                 break
     if not on_target:
@@ -480,7 +505,7 @@ def rollback(reason, created_conn_name=None):
             "connection.autoconnect-priority", str(plan["target_old_priority"]),
         ], timeout=10)
     if plan["prev_connection"]:
-        run_nmcli(["connection", "up", plan["prev_connection"]], timeout=25)
+        run_nmcli(["connection", "up", plan["prev_connection"], *ifargs], timeout=25)
     write_status("rolled_back", f"Đã tự động quay lại Wi-Fi cũ ({plan['prev_ssid'] or plan['prev_connection']}). Lý do: {reason}", reason=reason)
 
 time.sleep(0.8)
@@ -498,7 +523,7 @@ try:
                 "connection.autoconnect", "yes",
                 "connection.autoconnect-priority", str(plan["new_priority"]),
             ], timeout=10)
-        up = run_nmcli(["connection", "up", activated_conn], timeout=25)
+        up = run_nmcli(["connection", "up", activated_conn, *ifargs], timeout=25)
         if up.returncode != 0:
             err = (up.stderr or up.stdout or "nmcli connection up failed").strip()
             if plan["auto_rollback"] and plan["prev_connection"] and plan["prev_connection"] != activated_conn:
@@ -507,7 +532,7 @@ try:
                 write_status("failed", err, reason=err)
             sys.exit(0)
     else:
-        cmd = ["dev", "wifi", "connect", plan["target_ssid"]]
+        cmd = ["dev", "wifi", "connect", plan["target_ssid"], *ifargs]
         if plan.get("password"):
             cmd.extend(["password", plan["password"]])
         up = run_nmcli(cmd, timeout=25)

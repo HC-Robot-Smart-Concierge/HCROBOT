@@ -15,6 +15,8 @@ export function robotConnection({ hardware, extra, robotId, piNav, checking, ros
   const data = valid ? hardware.data : null;
   const pi = data?.devices?.find((device) => device.id === 'pi5');
   const wifi = data?.devices?.find((device) => device.id === 'wifi');
+  const adapter = robotId && data?.wifi_adapter?.profile === robotId
+    && data.wifi_adapter.interface === wifi?.interface ? data.wifi_adapter : null;
   const mqtt = data?.mqtt;
   const sameRobot = robotId === 'RC-001' || mqtt?.robot_id === robotId;
   const online = sameRobot ? mqtt?.robot_online : mqtt?.robots?.[robotId]?.online;
@@ -24,12 +26,13 @@ export function robotConnection({ hardware, extra, robotId, piNav, checking, ros
   const ssid = connected ? wifi.ssid || null : null;
   const ap = connected ? wifi.bssid?.toLowerCase() : null;
   const recent = valid && pi?.connected && extra?.data && extra.target === hardware.target && now - extra.receivedAt <= MAX_AGE_MS
+    && (!wifi?.interface || extra.data.interface === wifi.interface)
     && (!extra.data.ssid || extra.data.ssid === ssid) && (!ap || extra.data.bssid?.toLowerCase() === ap) ? extra.data : null;
   const details = connected && recent?.bssid && recent.ssid === ssid && !recent.switching ? recent : null;
   const dbm = connected ? inRange(details?.signal_dbm, -120, -1) ?? metric(wifi, /^-?\d+(?:\.\d+)?\s*dBm$/i, -120, 0) : null;
   const percent = connected ? inRange(details?.signal_percent, 0, 100) ?? metric(wifi, /^\d+(?:\.\d+)?%$/, 0, 100) : null;
   const weak = (details?.signal_dbm == null && wifi?.status === 'degraded') || (dbm != null && dbm <= -76) || (percent != null && percent < 35);
-  const status = recent?.switching === true ? 'switching'
+  const status = recent?.switching === true || adapter?.state === 'switching' ? 'switching'
     : !hardware ? 'loading' : !valid ? 'unavailable'
       : pi?.connected === false ? 'unreachable'
         : connected ? (weak ? 'weak' : 'online')
@@ -40,6 +43,7 @@ export function robotConnection({ hardware, extra, robotId, piNav, checking, ros
     ? inRange(pi.latency_ms, 0, 60000) : null;
   return {
     eco: robotId && data?.eco?.profile === robotId ? data.eco : null,
+    adapter, iface: wifi?.interface, kind: wifi?.adapter_kind, band: connected ? wifi.band || details?.band : null,
     robotId, status, ssid, percent, dbm, speed: connected ? wifi.speed : null,
     bssid: connected ? ap || details?.bssid?.toLowerCase() || null : null,
     latencyMs: gateway ?? transportMs,
@@ -59,6 +63,7 @@ export function connectionEvent(previous, next) {
   if (!previous || previous.robotId !== next.robotId) return null;
   const linked = (item) => ['online', 'weak'].includes(item.status);
   if (!linked(next)) return null;
+  if (linked(previous) && previous.iface && next.iface && previous.iface !== next.iface) return 'adapter';
   if (linked(previous) && previous.ssid && next.ssid && previous.ssid !== next.ssid) return 'network';
   if (linked(previous) && previous.ssid && previous.ssid === next.ssid
       && previous.bssid && next.bssid && previous.bssid !== next.bssid) return 'roamed';
@@ -114,16 +119,16 @@ export function useRobotConnection({ hardware, pi5Ip, robotId, piNav, checking, 
 
   const connection = robotConnection({ hardware, extra, robotId, piNav, checking, rosConnected });
   if (!pi5Ip) connection.status = 'unknown';
-  const { status, ssid, bssid, internet } = connection;
+  const { status, ssid, bssid, internet, iface } = connection;
   useEffect(() => {
-    const next = { robotId, status, ssid, bssid, internet };
+    const next = { robotId, status, ssid, bssid, internet, iface };
     const change = connectionEvent(previous.current, next);
     if (change === 'roamed') setRoamedAt(Date.now());
-    else if (previous.current?.robotId !== robotId || previous.current?.ssid !== ssid) setRoamedAt(null);
+    else if (previous.current?.robotId !== robotId || previous.current?.ssid !== ssid || previous.current?.iface !== iface) setRoamedAt(null);
     previous.current = next;
     if (change) setEvent({ robotId, change });
     else if (!['online', 'weak'].includes(status)) setEvent(null);
-  }, [robotId, status, ssid, bssid, internet]);
+  }, [robotId, status, ssid, bssid, internet, iface]);
   useEffect(() => {
     if (!event) return;
     const timer = setTimeout(() => setEvent(null), 6500);

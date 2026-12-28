@@ -56,7 +56,7 @@ def test_ignore_stale_status_and_distinguish_manual_switch(monkeypatch, monitor)
     clock, _, read = monitor
     monkeypatch.setattr(network, "gateway_sample", lambda iface: (None, None, None))
     stamp = datetime.fromtimestamp(clock.now, timezone.utc).isoformat()
-    network.WATCHDOG_STATUS_FILE.write_text(json.dumps(dict(state="online", internet=True,
+    network.WATCHDOG_STATUS_FILE.write_text(json.dumps(dict(state="online", internet=True, interface="wlan0",
                                                            bssid="aa:01:02:03:04:05", updated_at=stamp)))
     assert read()["internet"] is True
     clock.now += 5
@@ -80,8 +80,9 @@ def test_probe_uses_wifi_gateway_and_distinguishes_tool_errors(monkeypatch, code
 
 def test_iw_access_point_is_exposed_without_changing_radio(monkeypatch):
     from scripts import lidar_service
+    monkeypatch.setattr(lidar_service, "wifi_adapter_status", lambda: {"interface": "wlx123"})
     def run(args, **kwargs):
-        assert args[0] == "iw" and args[-1] == "link"
+        assert args == ["iw", "dev", "wlx123", "link"]
         return SimpleNamespace(returncode=0, stdout=(
             "Connected to AA:00:11:22:33:44 (on wlan0)\n SSID: FPTU_Students\n"
             " signal: -64 dBm\n tx bitrate: 130.0 MBit/s\n"
@@ -97,10 +98,11 @@ def test_iw_access_point_is_exposed_without_changing_radio(monkeypatch):
 
 def test_nmcli_fallback_accepts_escaped_ssid_and_access_point(monkeypatch):
     from scripts import lidar_service
+    monkeypatch.setattr(lidar_service, "wifi_adapter_status", lambda: {"interface": "wlan1"})
     def run(args, **kwargs):
         if args[0] == "iw":
             raise FileNotFoundError()
-        assert args[0] == "nmcli" and args[-2:] == ["--rescan", "no"]
+        assert args[0] == "nmcli" and args[-4:] == ["ifname", "wlan1", "--rescan", "no"]
         return SimpleNamespace(returncode=0, stdout=r"yes:My\:Lab:65:72 Mbit/s:AA\:00\:11\:22\:33\:44")
     monkeypatch.setattr(network.subprocess, "run", run)
     sample = lidar_service._read_pi_wifi_status()
@@ -124,8 +126,8 @@ def test_same_ssid_new_bssid_invalidates_cached_link_and_services(monkeypatch, m
     stamp = datetime.fromtimestamp(clock.now, timezone.utc).isoformat()
     monkeypatch.setattr(network, "gateway_sample", lambda iface: ("192.168.1.1", True, 10))
     monkeypatch.setattr(network, "local_link_status",
-                        lambda: dict(bssid=old, limited=True, last_roam="restored", smart_roaming=True))
-    network.WATCHDOG_STATUS_FILE.write_text(json.dumps(dict(updated_at=stamp, bssid=old, internet=True,
+                        lambda: dict(interface="wlan0", bssid=old, limited=True, last_roam="restored", smart_roaming=True))
+    network.WATCHDOG_STATUS_FILE.write_text(json.dumps(dict(interface="wlan0", updated_at=stamp, bssid=old, internet=True,
                                                           backend=True, pi_mqtt=False)))
     assert read()["limited"] and read()["backend"] and not read()["pi_mqtt"]
     clock.now += 1
@@ -133,3 +135,16 @@ def test_same_ssid_new_bssid_invalidates_cached_link_and_services(monkeypatch, m
     status = read()
     assert status["bssid"] == wifi["bssid"] and status["internet"] is False
     assert all(status[k] is None for k in ("limited", "last_roam", "backend", "pi_mqtt", "smart_roaming"))
+
+
+def test_same_bssid_on_new_radio_never_reuses_old_measurements(monkeypatch, monitor):
+    clock, wifi, read = monitor
+    monkeypatch.setattr(network, "gateway_sample", lambda iface: (None, True, 5 if iface == "wlan0" else 20))
+    monkeypatch.setattr(network, "local_link_status", lambda: dict(
+        interface="wlan0", bssid=wifi["bssid"], limited=True, smart_roaming=True))
+    assert read()["limited"] and read()["gateway_rtt_ms"] == 5
+    wifi["interface"] = "wlx55"
+    clock.now += 1
+    status = read()
+    assert status["interface"] == "wlx55" and status["gateway_rtt_ms"] == 20
+    assert status["limited"] is None and status["gateway_samples"] == 1

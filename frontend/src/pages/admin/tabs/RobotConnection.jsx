@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { getAuthHeaders } from '../../../services/authApi';
 import { ChevronDown, RefreshCw, Wifi, SignalLow, WifiOff } from 'lucide-react';
 import './robot-connection.css';
 
@@ -40,6 +41,95 @@ export function ConnectionButton({ connection, vi, expanded, onClick, buttonRef 
 
 const timeOfDay = (timestamp) => new Date(timestamp).toLocaleTimeString('vi-VN', { hour12: false });
 
+const adapterLabels = {
+  auto: ['Tự động', 'Auto'], usb: ['USB Wi-Fi', 'USB Wi-Fi'], onboard: ['Wi-Fi tích hợp', 'Onboard'],
+};
+
+function AdapterControl({ connection, vi }) {
+  const { adapter, robotId } = connection;
+  const [choice, setChoice] = useState(null);
+  const [pending, setPending] = useState(null);
+  const [error, setError] = useState('');
+  const request = useRef(null);
+  const text = (vn, en) => vi ? vn : en;
+  const failure = text('Chưa xác nhận được lựa chọn. Kiểm tra Pi và thử lại.', 'Preference unconfirmed. Check the Pi and retry.');
+  useEffect(() => () => request.current?.abort(), []);
+  useEffect(() => {
+    if (!pending?.saved) return;
+    if (adapter?.mode === pending.mode) {
+      setChoice(null);
+      setPending(null);
+      return;
+    }
+    const timer = setTimeout(() => { setPending(null); setError(failure); }, 15000);
+    return () => clearTimeout(timer);
+  }, [pending, adapter?.mode, failure]);
+  if (!adapter) return connection.iface ? <p className="pm-net-time">{text(
+    'Để chọn card, kiểm tra MQTT và cập nhật phần mềm Wi-Fi trên Pi.',
+    'Check MQTT and update the Pi Wi-Fi software to select an adapter.')}</p> : null;
+  const has = (key) => key === 'auto' || adapter.cards?.some(card => card?.kind === key);
+  const mode = choice || adapter.mode;
+  const locked = !adapter.controllable || !!pending || connection.status === 'switching';
+  const hint = {
+    pending: text('Đang chờ xác minh điều kiện đổi card.', 'Checking whether it is safe to switch.'),
+    deferred: text('Chờ xe dừng và kết thúc đổi mạng.', 'Waiting for idle and any network change to finish.'),
+    switching: text('Đang chuyển card và kiểm tra kết nối…', 'Switching adapters and verifying connectivity…'),
+    fallback: text('Card ưu tiên chưa sẵn sàng. Pi giữ kết nối khả dụng.', 'Preferred adapter unavailable. Keeping the available link.'),
+    restored: text('Kết nối mới không ổn định. Đã khôi phục cấu hình cũ.', 'Link check failed. Previous settings restored.'),
+    unmanaged: text('Card chưa được NetworkManager quản lý hoặc đang tắt.', 'Adapter disabled or unmanaged.'),
+    unverified: text('Chưa xác minh được đường mạng sau khi đổi.', 'Unable to verify the new route.'),
+    pinned: text('Dịch vụ Wi-Fi đã chỉ định card cố định.', 'The Wi-Fi service pins this adapter.'),
+    unavailable: text('Chưa nhận trạng thái từ dịch vụ Wi-Fi trên Pi.', 'No recent Pi Wi-Fi service status.'),
+  }[adapter.state];
+  async function apply() {
+    if (locked || mode === adapter.mode || !has(mode)) return;
+    setError('');
+    setPending({ mode });
+    const controller = new AbortController();
+    request.current = controller;
+    const timer = setTimeout(() => controller.abort(), 10000);
+    try {
+      const response = await fetch('/api/v1/operations/robot/wifi-adapter', {
+        method: 'POST', headers: getAuthHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ robot_id: robotId, mode }), signal: controller.signal,
+      });
+      const result = await response.json();
+      if (!response.ok || result?.confirmed !== true || result.robot_id !== robotId || result.mode !== mode) {
+        setError(vi && typeof result?.detail === 'string' ? result.detail : failure);
+        setPending(null);
+      } else {
+        setPending({ mode, saved: true });
+      }
+    } catch {
+      setError(failure);
+      setPending(null);
+    } finally {
+      request.current = null;
+      clearTimeout(timer);
+    }
+  }
+  return <div className="pm-adapter">
+    <div>
+      <label>{text('Ưu tiên', 'Prefer')}
+        <select value={mode} disabled={locked} onChange={e => { setChoice(e.target.value); setError(''); }}>
+          {Object.entries(adapterLabels).map(([key, labels]) => <option key={key} value={key} disabled={!has(key)}>
+            {labels[vi ? 0 : 1]}{!has(key) ? text(' · Chưa có', ' · Absent') : ''}
+          </option>)}
+        </select>
+      </label>
+      <button type="button" disabled={locked || mode === adapter.mode || !has(mode)} onClick={apply}>
+        {text('Áp dụng', 'Apply')}
+      </button>
+    </div>
+    {error ? <p role="alert">{error}</p> : <p role="status">{pending
+      ? text('Đang chờ trạng thái mới từ Pi…', 'Waiting for Pi status…')
+      : mode !== adapter.mode ? text('Chỉ đổi khi xe dừng. Kết nối có thể gián đoạn ngắn.', 'Switches only at rest. A brief interruption is possible.')
+        : hint || (mode === 'auto' ? text('Ưu tiên USB khi có kết nối dùng được.', 'Prefers USB when connected and usable.')
+          : text('Đã lưu lựa chọn trên Pi.', 'Preference saved on Pi.'))}</p>}
+  </div>;
+}
+
+
 export function ConnectionDetails({ connection, vi }) {
   const { status, ssid, bssid, percent, dbm, latencyMs, latencySource, samples, packetLoss, internet,
     mqttConnected, rosConnected, mode, speed, receivedAt, event } = connection;
@@ -64,6 +154,8 @@ export function ConnectionDetails({ connection, vi }) {
     unchanged: text('Không đổi', 'Unchanged'), unverified: text('Chưa xác minh', 'Unverified'),
   }[connection.lastRoam];
   const rows = [
+    [text('Card Wi-Fi', 'Wi-Fi adapter'), [adapterLabels[connection.kind]?.[vi ? 0 : 1],
+      connection.iface, connection.band].filter(Boolean).join(' · ')],
     [text('Tín hiệu', 'Signal'), strength],
     [latencyLabel, latencyMs != null ? `${Number(latencyMs.toFixed(1))} ms` : null],
     [text('Mất gói tới router', 'Gateway loss'), packetLoss != null
@@ -89,6 +181,7 @@ export function ConnectionDetails({ connection, vi }) {
       <Signal connection={connection} vi={vi} />
     </div>
     {event === 'roamed' && <p role="status">{text('Đã chuyển điểm phát cùng mạng.', 'Switched access points on this network.')}</p>}
+    <AdapterControl key={connection.robotId} connection={connection} vi={vi} />
     <dl>
       {rows.map(([label, value, ok]) => <div key={label}>
         <dt>{label}</dt>
@@ -115,6 +208,7 @@ export function WorkflowConnection({ connection, vi }) {
 }
 
 const notices = {
+  adapter: ['Đã đổi card Wi-Fi', 'Wi-Fi adapter changed'],
   weak: ['Wi-Fi yếu', 'Weak Wi-Fi'],
   limited: ['Đang giảm tải camera và bản đồ', 'Reducing camera and map traffic'],
   offline: ['Robot đã mất Wi-Fi', 'Robot Wi-Fi disconnected'],

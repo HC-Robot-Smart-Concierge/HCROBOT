@@ -31,7 +31,7 @@ class AsyncSessionAdapter:
     async def execute(self, stmt): return self.session.execute(stmt)
     async def scalar(self, stmt): return self.session.scalar(stmt)
     async def scalars(self, stmt): return self.session.scalars(stmt)
-    async def get(self, model, key): return self.session.get(model, key)
+    async def get(self, model, key, **kwargs): return self.session.get(model, key, **kwargs)
     def get_bind(self): return self.session.get_bind()
     async def commit(self): self.session.commit()
     async def rollback(self): self.session.rollback()
@@ -1185,3 +1185,79 @@ async def test_recent_pending_run_is_kept_for_the_robot_backend(runtime, monkeyp
     await enqueue(runtime)
     await runtime.tick()
     assert (await runtime.list_runs())[0]['status'] == 'PENDING'
+
+
+@pytest.mark.asyncio
+async def test_pi_escort_lost_ack_and_reconciliation(runtime):
+    from app.services.hardware import pi_escort
+    from app.api.v1.endpoints.operations.robot_hardware import EndpointMission
+    from datetime import timedelta
+    mid = "a" * 32
+    task = EndpointMission(mission_id=mid, robot_id="RC-001", map_id="room", x=1, y=2, yaw=0)
+    bridge = Mock()
+    bridge.get_mission_status.return_value = dict(online=True, mission_lookup=True, session="s",
+        map_sync=dict(controller="pi", stationary=True, epoch="e"))
+    bridge.publish_system_command.return_value = dict(ok=True, acked=False)
+    args = runtime, bridge, task, dict(map_version="v1", session="s"), SimpleNamespace(name="A"), {}
+    first = await pi_escort.start(*args)
+    assert first["status"] == "PENDING"
+    await pi_escort.start(*args)
+    bridge.publish_system_command.assert_called_once()
+    status = dict(online=True, mission_lookup=True, mission_id=mid, state="RUNNING")
+    await pi_escort.reconcile(runtime, bridge, task.robot_id, status)
+    await pi_escort.reconcile(runtime, bridge, task.robot_id, dict(status, online=False))
+    assert (await runtime.get_run(first["id"]))["status"] == "RUNNING"
+    async with runtime.sessions() as db:
+        run = await db.get(WorkflowRun, first["id"])
+        assert run.active_robot_id == task.robot_id and run.heartbeat_at is None
+        run.created_at -= timedelta(minutes=2)
+        await db.commit()
+    arrived = time.time() - 30
+    other = dict(status, mission_id="b"*32, state="SUCCEEDED", updated=time.time())
+    await pi_escort.reconcile(runtime, bridge, task.robot_id, other)
+    assert (await runtime.get_run(first["id"]))["status"] == "RUNNING"
+    bridge.publish_system_command.return_value = dict(acked=True, ack=dict(
+        ok=True, detail="mission_lookup", mission_id=mid,
+        record=dict(mission_id=mid, state="SUCCEEDED", updated=arrived)))
+    for _ in range(2):
+        await pi_escort.reconcile(runtime, bridge, task.robot_id, other)
+    result = await runtime.get_run(first["id"])
+    assert result["status"] == "COMPLETED" and len(result["events"]) == 1
+    assert result["completed_at"] == datetime.utcfromtimestamp(arrived)
+    assert not (await runtime.current_workflows(robot_id=task.robot_id))["robot"]
+
+
+@pytest.mark.asyncio
+async def test_kiosk_pi_endpoint_does_not_require_wsl(runtime, monkeypatch):
+    from app.api.v1.endpoints import map_escort as api
+    from app.api.v1.endpoints.operations import robot_hardware as hw
+    from app.services.hardware.pi_escort import reconcile
+    state = dict(online=True, mission_lookup=True, session="s", map_id="room", map_version="v1",
+                 map_sync=dict(controller="pi", stationary=True, epoch="e"))
+    bridge = Mock()
+    bridge.get_mission_status.return_value = state
+    bridge.publish_system_command.return_value = dict(acked=True, ack=dict(ok=True))
+    sync = SimpleNamespace(profile="RC-001", bridge=bridge)
+    monkeypatch.setattr(api, "pi_sync", sync)
+    monkeypatch.setattr(hw, "pi_sync", sync)
+    monkeypatch.setattr(hw, "navigation_map", lambda _: ({}, "v1"))
+    monkeypatch.setattr(api, "workflow_runtime", runtime)
+    monkeypatch.setattr(runtime, "localized_map", AsyncMock(side_effect=AssertionError("WSL")))
+    monkeypatch.setattr(api, "validate_route_wall_clearance", Mock())
+    p = SimpleNamespace(id="p", name="Room 302", floor="3", x=1., y=2., yaw=0.,
+                        type="room", map_id="room")
+    repo = SimpleNamespace(list_waypoints=AsyncMock(return_value=[p]), list_zones=AsyncMock(return_value=[]),
+                           get_waypoint_by_id=AsyncMock(return_value=p))
+    user = SimpleNamespace(id="kiosk")
+    response = await api.resolve_escort(api.EscortLookup(destination=p.name), user, repo)
+    token = api.EscortConfirmation(confirmation=response["confirmation"])
+    run = await api.start_escort(token, user, repo)
+    assert run["status"] == "RUNNING"
+    assert bridge.publish_system_command.call_args.args[0] == "navigate_endpoint"
+    state.update(online=False)
+    assert (await api.escort_status(token, user))["awaiting_pi"]
+    state.update(online=True, mission_id=run["id"][6:], state="SUCCEEDED", updated=time.time())
+    await reconcile(runtime, bridge, sync.profile, state)
+    assert (await api.escort_status(token, user))["status"] == "COMPLETED"
+    assert (await api.start_escort(token, user, repo))["status"] == "COMPLETED"
+    bridge.publish_system_command.assert_called_once()

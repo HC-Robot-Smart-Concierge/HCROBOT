@@ -22,6 +22,8 @@ from app.services.ai.escort_dialogue import GuidanceTurn, interpret_guidance
 from app.services.hardware.ros2_runtime_service import Ros2RuntimeError, ros2_runtime_service
 from app.services.physical_route_geometry import validate_route_wall_clearance
 from app.services.workflow_runtime import workflow_runtime
+from app.services.hardware import pi_escort
+from app.services.hardware.pi_sync import pi_sync
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/escort")
@@ -142,9 +144,18 @@ async def interpret_escort(payload: GuidanceTurn, user=Depends(kiosk_user)):
 @router.post("/resolve")
 async def resolve_escort(payload: EscortLookup, user=Depends(kiosk_user),
                          repo: MapRepository = Depends(get_map_repository)):
-    map_id = await workflow_runtime.localized_map()
-    if not map_id or not await workflow_runtime.can_execute(map_id):
-        return {"status": "UNAVAILABLE"}
+    pi = None
+    state = pi_sync.bridge.get_mission_status() if pi_sync.profile and not payload.patrol_run_id else {}
+    sync = state.get("map_sync") or {}
+    if sync.get("controller") == "pi":
+        if not pi_escort.available(pi_sync.profile, state) or not state.get("map_id"):
+            return {"status": "UNAVAILABLE"}
+        map_id = state["map_id"]
+        pi = dict(profile=pi_sync.profile, epoch=sync["epoch"], version=state.get("map_version"))
+    else:
+        map_id = await workflow_runtime.localized_map()
+        if not map_id or not await workflow_runtime.can_execute(map_id):
+            return {"status": "UNAVAILABLE"}
     floor = payload.floor
     hold_id = None
     previous_id = None
@@ -179,7 +190,7 @@ async def resolve_escort(payload: EscortLookup, user=Depends(kiosk_user),
         "kind": "robot_escort", "kiosk": user.id, "map_id": map_id, "waypoint": point.id,
         "snapshot": snapshot, "run_id": f"GUIDE-{uuid.uuid4().hex}", "confirm_until": time.time() + 45,
         "patrol_run_id": payload.patrol_run_id, "hold_id": hold_id,
-        "previous_id": previous_id,
+        "previous_id": previous_id, "pi": pi,
         "communicate_step_id": payload.communicate_step_id,
     }, expires_delta=timedelta(minutes=15))
     return {"status": "CONFIRM", "name": point.name, "confirmation": confirmation}
@@ -200,8 +211,9 @@ async def start_escort(payload: EscortConfirmation, user=Depends(kiosk_user),
     if time.time() > claim["confirm_until"]:
         raise escort_start_conflict("Đã quá thời gian xác nhận. Quý khách vui lòng yêu cầu lại.")
     map_id = claim["map_id"]
-    current_map = await workflow_runtime.localized_map()
-    if current_map != map_id or not await workflow_runtime.can_execute(map_id):
+    pi = claim.get("pi")
+    current_map = map_id if pi else await workflow_runtime.localized_map()
+    if not pi and (current_map != map_id or not await workflow_runtime.can_execute(map_id)):
         raise escort_start_conflict(
             "Robot chưa định vị trên đúng bản đồ.",
             reason=f"Robot chưa sẵn sàng trên bản đồ yêu cầu {map_id!r}. Bản đồ đã định vị: {current_map!r}.",
@@ -231,6 +243,22 @@ async def start_escort(payload: EscortConfirmation, user=Depends(kiosk_user),
                 communicate_step_id=claim.get("communicate_step_id"), previous_id=claim.get("previous_id"))
         except ValueError as exc:
             raise escort_start_conflict(str(exc)) from exc
+    if pi:
+        from app.api.v1.endpoints.operations.robot_hardware import (
+            EndpointMission, _check_mission_zones, _mission_context,
+        )
+        state = pi_sync.bridge.get_mission_status()
+        if (not pi_escort.available(pi_sync.profile, state) or pi["profile"] != pi_sync.profile
+                or pi["epoch"] != state["map_sync"]["epoch"] or pi["version"] != state.get("map_version")):
+            raise escort_start_conflict("Pi hoặc bản đồ đã thay đổi. Vui lòng yêu cầu lại.")
+        task = EndpointMission(robot_id=pi["profile"], mission_id=run_id.removeprefix("GUIDE-"),
+                               map_id=map_id, x=point.x, y=point.y, yaw=point.yaw or 0.0)
+        context = await asyncio.to_thread(_mission_context, task, state)
+        _check_mission_zones([task], await repo.list_zones(map_id))
+        try:
+            return await pi_escort.start(workflow_runtime, pi_sync.bridge, task, context, point, params)
+        except ValueError as exc:
+            raise escort_start_conflict(str(exc)) from exc
     workflow = SimpleNamespace(
         id=run_id, name=f"Dẫn đường · {point.name}", is_active=True,
         execution_config={"execution_mode": "ROBOT"},
@@ -249,6 +277,9 @@ async def escort_status(payload: EscortConfirmation, user=Depends(kiosk_user)):
            else await workflow_runtime.get_run(claim["run_id"]))
     if not run:
         raise HTTPException(404, "Chưa có lượt dẫn đường.")
+    if claim.get("pi") and run.get("status") in ("PENDING", "RUNNING", "CANCELLING"):
+        state = pi_sync.bridge.get_mission_status()
+        run["awaiting_pi"] = not state.get("online") or state.get("mission_id") != claim["run_id"][6:]
     return run
 
 

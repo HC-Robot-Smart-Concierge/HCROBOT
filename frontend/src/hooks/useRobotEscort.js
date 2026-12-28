@@ -348,7 +348,7 @@ export function useRobotEscort(enabled, sessionId, onStatusSpeech, onListen, cac
         failures = 0;
         missingCount = 0;
         setUnverified(null);
-        setReconnecting(false);
+        setReconnecting(Boolean(run.awaiting_pi));
         const status = escortRunStatus(run);
         setActiveStatus(status);
         if (status === 'RETURNING' || status === 'CANCELLING') setStopState(null);

@@ -987,7 +987,7 @@ class BackendMQTTBridge:
         }
         try:
             suffix = "cmd/system"
-            if action in ("navigate_endpoint", "follow_route", "resume_route", "sync_map", "activate_map", "set_controller"):
+            if action in ("navigate_endpoint", "mission_lookup", "follow_route", "resume_route", "sync_map", "activate_map", "set_controller"):
                 suffix = "cmd/mission"
             elif action == "wifi_radio":
                 suffix = "cmd/wifi"

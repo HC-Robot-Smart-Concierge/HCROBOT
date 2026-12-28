@@ -122,6 +122,15 @@ class PiMission:
         if not (isinstance(cmd, str) and cmd and isinstance(task, dict)
                 and msg.get("robot_id") == self.link.robot_id):
             return
+        if msg.get("action") == "mission_lookup":
+            # Read persisted outcomes even after another mission replaced latest.
+            mid = task.get("mission_id")
+            if not isinstance(mid, str) or not re.fullmatch("[a-f0-9]{32}", mid):
+                return self._ack(cmd, False, "invalid_id")
+            row = self.db.execute("SELECT state,detail,updated FROM missions WHERE id=?", (mid,)).fetchone()
+            record = dict(mission_id=mid, state=row[0], detail=row[1], updated=row[2]) if row else None
+            return self.link.publish_event("ack", dict(cmd_id=cmd, ok=True, ts=time.time(),
+                detail="mission_lookup", mission_id=mid, record=record))
         if self.switch_at is not None or self.handoff is not None:
             return self._ack(cmd, False, "busy")
         if msg.get("action") == "set_controller":
@@ -366,7 +375,7 @@ class PiMission:
             self.link.publish_event("mission/status", dict(
                 **self.latest, robot_id=self.link.robot_id, ts=time.time(), map_id=self.map_id,
                 map_version=self.map_version, session=self.nav.session, pose=self.nav.pose,
-                endpoint_only=self.endpoint_only, route_recovery=not self.endpoint_only,
+                mission_lookup=True, endpoint_only=self.endpoint_only, route_recovery=not self.endpoint_only,
                 avoidance=self.guard.status(now) if self.guard is not None else None,
                 follow_path_ready=not self.endpoint_only and self.nav.follow_ready(),
                 map_sync=dict(versions=self.maps.versions, sync_session=self.sync_session,

@@ -1,6 +1,7 @@
 """Timed NetworkManager radio tests on the host. No shell or caller-selected program."""
 import logging
 import os
+import shutil
 from pathlib import Path
 import subprocess
 import threading
@@ -22,6 +23,12 @@ class WifiRadio:
         self.until = 0
         self.error = None
         self._pausing = False
+        # Inventory only. Never change a network interface during discovery.
+        self.tools = {
+            "nmcli": os.access("/usr/bin/nmcli", os.X_OK),
+            "systemd-run": os.access("/usr/bin/systemd-run", os.X_OK),
+            "tc": bool(shutil.which("tc") or os.access("/usr/sbin/tc", os.X_OK)),
+        }
 
     @property
     def pause_active(self):
@@ -29,7 +36,8 @@ class WifiRadio:
         return self._pausing or self.until != 0
 
     def status(self):
-        return dict(enabled=self.enabled, restore_at=self.until, error=self.error, nonce=self.nonce)
+        return dict(enabled=self.enabled, restore_at=self.until, error=self.error,
+                    nonce=self.nonce, tools=self.tools)
 
     def refresh(self, *, restored=False):
         value = run("/usr/bin/nmcli", "radio", "wifi")

@@ -1757,3 +1757,30 @@ def test_webrtc_changes_resolution_and_pacing_without_restarting():
             track.stop()
 
     asyncio.run(receive())
+
+
+def test_pi_escort_offline_result_survives_restart(tmp_path):
+    from ros2_configs.pi_mission import PiMission
+    link = Mock(robot_id="sim", connected=True, nav_session=None)
+    nav = FakeNav(link)
+    path = tmp_path / "local.db"
+    runner = PiMission(path, link, nav, "map_main", "v1")
+    msg = mission_message()
+    runner.enqueue(msg)
+    runner.tick()
+    nav.accept_goal()
+    runner.tick()
+    # External uplink is absent. Local broker remains connected.
+    nav.result.set_result("SUCCEEDED")
+    runner.tick()
+    finished = runner.latest["updated"]
+    runner.close()
+    restored = PiMission(path, link, nav, "map_main", "v1")
+    link.publish_event.reset_mock()
+    restored.enqueue(dict(msg, action="mission_lookup", cmd_id="query"))
+    restored.tick()
+    ack = next(c.args[1] for c in link.publish_event.call_args_list if c.args[0] == "ack")
+    assert ack["record"]["state"] == "SUCCEEDED"
+    assert ack["record"]["updated"] == finished
+    nav.submit.assert_called_once()
+    restored.close()

@@ -95,7 +95,8 @@ def run_view(run):
         "completed_steps", "round_index", "total_steps", "error", "events",
         "created_at", "started_at", "completed_at",
     )}
-    if view['status'] == LOCAL_PENDING:
+    if view['status'] == LOCAL_PENDING or (
+            view['status'] == 'RUNNING' and getattr(run, 'owner', None) == 'pi-kiosk' and not run.started_at):
         view['status'] = 'PENDING'
     view['execution_mode'] = 'SCREEN' if run.id.startswith(SCREEN_RUN_PREFIX) else 'ROBOT'
     battery_event = next((event for event in reversed(run.events or []) if event.get('type') == 'EVENT_TRIGGERED'), None)
@@ -553,6 +554,13 @@ class WorkflowRuntime:
             await self.request_run_stop(db, run_id)
             await db.commit()
             run = await db.get(WorkflowRun, run_id)
+            if run and run.owner == 'pi-kiosk' and run.status == 'CANCELLING':
+                from app.services.hardware.pi_sync import pi_sync
+                state = pi_sync.bridge.get_mission_status()
+                if (run.robot_id == pi_sync.profile and state.get("online")
+                        and state.get("mission_id") == run_id.removeprefix("GUIDE-")
+                        and state.get("state") in ("STARTING", "RUNNING")):
+                    await asyncio.to_thread(pi_sync.bridge.publish_system_command, "stop", wait_ack_sec=1)
             return run_view(run) if run else None
 
     def start(self):

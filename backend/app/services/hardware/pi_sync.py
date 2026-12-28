@@ -155,6 +155,7 @@ class PiSync:
                     mission=state.get("state"), blocked=state.get("blocked"),
                     activating=activating[0] if activating else None,
                     radio=radio.get("enabled"), radio_error=radio.get("error"),
+                    network_tools=radio.get("tools"),
                     restore_at=max(self.pause_until, radio.get("restore_at") or 0), now=time.time())
 
     async def command(self, action, payload):
@@ -262,7 +263,13 @@ class PiSync:
                     return
 
     async def run(self):
+        from app.services.hardware.pi_escort import reconcile
+        from app.services.workflow_runtime import workflow_runtime
         while True:
+            try:
+                await reconcile(workflow_runtime, self.bridge, self.profile, self.bridge.get_mission_status())
+            except Exception:
+                log.exception("Pi escort sync failed; retrying next cycle")
             try:
                 await self.cycle()
             except SyncError:

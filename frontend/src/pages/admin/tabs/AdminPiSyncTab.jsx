@@ -134,8 +134,10 @@ export default function AdminPiSyncTab({ language, onOpenMaps }) {
   const online = !!data?.online && !unreachable;
   const configured = !!data?.profile;
   const ready = online && data.ready && !busy;
+  const tools = online ? data.network_tools : null;
+  const missingTimer = tools?.['systemd-run'] === false || tools?.nmcli === false;
   const canPause = configured && online && data.controller === 'pi' && !data.switching
-    && data.supported && !busy && !remaining && data.radio === true
+    && data.supported && !busy && !remaining && data.radio === true && !missingTimer
     && (ready || data.mission === 'RUNNING');
   const rows = data?.maps || [];
   const stored = rows.filter(row => row.active || row.stored).length;
@@ -206,19 +208,31 @@ export default function AdminPiSyncTab({ language, onOpenMaps }) {
         </div>
       </article>
       <article className="ps-card">
-        <div className="ps-row"><h2><Wifi size={19}/>Wi-Fi</h2>
+        <div className="ps-row"><h2><Wifi size={19}/>{tx('Kiểm thử Wi-Fi', 'Wi-Fi test')}</h2>
           <span className={'ps-label ' + (data?.radio && !unreachable ? 'good' : 'muted')}>
-            {unreachable || data?.radio == null ? tx('Chưa rõ', 'Unknown') : data.radio ? tx('Đang bật', 'On') : tx('Đã tắt', 'Off')}
+            {!online || data?.radio == null ? tx('Chưa rõ', 'Unknown') : data.radio ? tx('Đang bật', 'On') : tx('Đã tắt', 'Off')}
           </span>
         </div>
-        <p>{tx('Pi hẹn giờ tự bật lại Wi-Fi trước khi ngắt. Chỉ có thể bật sớm nếu còn đường kết nối khác.', 'Pi arms a recovery timer first. Early reconnection requires another network path.')}</p>
+        <p>{tx('Tắt Wi-Fi thật sẽ ngắt SSH và MQTT nếu chúng dùng Wi-Fi. Pi đặt lịch bật lại trước khi ngắt. Kết nối lại có thể mất thêm thời gian.', 'This turns Wi-Fi off and disconnects SSH and MQTT over Wi-Fi. The Pi schedules recovery first. Reconnecting may take longer.')}</p>
+        <details>
+          <summary>{tx('Công cụ mạng trên Pi', 'Network tools on Pi')}</summary>
+          <p>{tx('Chỉ đọc thông tin Pi gửi khi dịch vụ khởi động. Mở mục này không đổi cấu hình mạng.', 'Read-only inventory from service startup. Opening this section leaves networking unchanged.')}</p>
+          {['nmcli', 'systemd-run', 'tc'].map(name => <div className="ps-row" key={name}>
+            <code>{name}</code>
+            <span className={'ps-label ' + (tools?.[name] === true ? 'good' : 'muted')}>
+              {tools?.[name] == null ? tx('Chưa có dữ liệu', 'Unknown') : tools[name] ? tx('Đã tìm thấy', 'Found') : tx('Không tìm thấy', 'Missing')}
+            </span>
+          </div>)}
+          <p>{tx('Hẹn giờ cần nmcli và systemd-run. Danh sách chưa kiểm tra quyền thực thi lệnh quản trị. Tab này chưa hỗ trợ giới hạn băng thông bằng tc.', 'Timed tests require nmcli and systemd-run. Admin privileges are unverified. Bandwidth limiting via tc is not available here yet.')}</p>
+        </details>
+        {missingTimer && <p role="alert">{tx('Thiếu công cụ hẹn giờ hoặc điều khiển Wi-Fi. Đã khóa nút tắt.', 'Wi-Fi pause disabled because a required tool is missing.')}</p>}
         <div className="ps-line ps-actions">
           <select aria-label={tx('Thời gian tắt Wi-Fi', 'Pause duration')} value={duration} disabled={!!remaining || !!busy}
             onChange={e => setDuration(Number(e.target.value))}>
             {[30, 60, 120].map(n => <option key={n} value={n}>{n} {tx('giây', 'seconds')}</option>)}
           </select>
           <button disabled={!canPause} onClick={() => { setSupervised(false); setConfirm({ wifi: true }); }}><WifiOff size={15}/>{tx('Tắt Wi-Fi', 'Pause Wi-Fi')}</button>
-          <button disabled={!!busy || unreachable || data?.radio == null || (data.radio && !remaining)}
+          <button disabled={!!busy || !online || data?.radio == null || (data.radio && !remaining)}
             onClick={() => radio(0)}><Wifi size={15}/>{tx('Bật Wi-Fi', 'Enable Wi-Fi')}</button>
         </div>
         <div className="ps-bottom"><p>{data?.controller === 'wsl' && !remaining ? tx('Chỉ thử tắt Wi-Fi khi Pi đang giữ quyền tự hành.', 'Pause Wi-Fi only in Pi autonomy mode.') : remaining ? tx('Dự kiến bật lại sau ', 'Scheduled recovery in ') + remaining + 's'

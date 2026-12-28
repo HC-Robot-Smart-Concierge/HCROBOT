@@ -83,6 +83,8 @@ def robot_mission(robot_id: str):
 
 def _confirmed_command(action, payload=None):
     response = mqtt_bridge.publish_system_command(action, payload, wait_ack_sec=5)
+    if response.get("reason") == "clock_sync_pending":
+        raise HTTPException(503, "Đang đo chênh lệch giờ với Pi. Vui lòng thử lại sau vài giây.")
     if not response.get("ok"):
         raise HTTPException(503, "Không gửi được lệnh qua MQTT. Kiểm tra kết nối Pi.")
     if not response.get("acked"):
@@ -405,6 +407,8 @@ async def control_robot_movement(cmd: RobotMoveCommand):
         result = await asyncio.to_thread(
             mqtt_bridge.publish_confirmed_motion, cmd_str, robot_id=cmd.robot_id, estop_id=cmd.estop_id, speed=cmd.speed)
         if not result.get("ok"):
+            if result.get("reason") == "clock_sync_pending":
+                raise HTTPException(503, "Đang đo chênh lệch giờ với Pi. Hãy nhả phím và thử lại sau vài giây.")
             raise HTTPException(status_code=409 if result.get("acked") else 503,
                                 detail=result.get("reason") or "Pi chưa xác nhận lệnh.")
         return {"status": "ok", "transport": "mqtt_qos1", "command_sent": cmd_str,

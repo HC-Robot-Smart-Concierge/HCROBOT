@@ -347,6 +347,7 @@ class PiMQTTBridge(MotionPublisher):
             return
         ack = {
             "cmd_id": cmd_id,
+            "robot_id": self.robot_id,
             "ok": ok,
             "detail": detail,
             "estop_id": self._estop_id,
@@ -761,6 +762,9 @@ class PiMQTTBridge(MotionPublisher):
 
     def _handle_system_payload(self, payload: dict[str, Any]) -> tuple[bool, str]:
         action = str(payload.get("action") or "").strip().lower()
+        if action == "clock_probe":
+            # An ordinary timestamped ACK, independent of the drive and its watchdog.
+            return payload.get("robot_id") == self.robot_id, "clock_probe"
         if action == "stop":
             with self._motion_lock:
                 return self._receive_motion({"command": "stop"}, False)
@@ -920,7 +924,7 @@ class PiMQTTBridge(MotionPublisher):
             except Exception:
                 snap = None
 
-        data: dict[str, Any] = {"ts": round(time.time(), 3), "robot_id": self.robot_id}
+        data: dict[str, Any] = {"ts": round(time.time(), 3), "robot_id": self.robot_id, "clock_probe": True}
         if self.eco:
             data["eco_active"] = self.eco.active
         if self.pi_nav and self.radio:

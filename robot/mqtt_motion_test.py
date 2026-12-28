@@ -210,6 +210,7 @@ def test_mqtt_tcp_round_trip(tmp_path, monkeypatch):
             await wait_until(camera._client.is_connected)
             assert pi.start()
             await wait_until(lambda: backend.is_robot_online() and sensors and motions and camera._video_link)
+            await wait_until(lambda: backend.get_status()["command_clock_offset_ms"] is not None)
             assert not camera.video_limited
             result = await asyncio.to_thread(backend.publish_system_command, "set_wifi_adapter",
                                              {"mode": "usb"}, wait_ack_sec=2)
@@ -1301,6 +1302,139 @@ def test_backend_only_accepts_ack_from_command_target(monkeypatch):
     monkeypatch.setattr(backend, "publish_motion_command", send)
     assert not backend.publish_confirmed_motion("emergency_stop")["ok"]
     assert send.call_count == 2
+
+
+@pytest.mark.parametrize("laptop_ahead", [1.428, -1.428])
+def test_pi_clock_probe_corrects_new_admin_commands_only(monkeypatch, laptop_ahead):
+    """Exercise the actual Pi request, ACK, motion and brake paths without a broker."""
+    import sys
+    from pathlib import Path
+    import mqtt_bridge as pi_module
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
+    from app.services.hardware import command_clock, mqtt_bridge as backend_module
+
+    t = SimpleNamespace(now=100., ahead=laptop_ahead)
+    laptop = SimpleNamespace(time=lambda: 1000+t.now+t.ahead,
+                             monotonic=lambda: t.now, perf_counter=lambda: t.now)
+    monkeypatch.setattr(backend_module, "time", laptop)
+    monkeypatch.setattr(command_clock, "time", laptop)
+    monkeypatch.setattr(pi_module, "time", SimpleNamespace(time=lambda: 1000+t.now, monotonic=lambda: t.now))
+    backend = backend_module.BackendMQTTBridge(robot_id="sim")
+    safety = Mock(motion="stop", speed=30)
+    safety.status.return_value = {"motion": "stop"}
+    pi = PiMQTTBridge(robot_id="sim", safety=safety, pose_provider=lambda: {})
+    backend._client, pi._client = Mock(), Mock()
+    pi._client.publish.return_value.rc = backend._client.publish.return_value.rc = 0
+    backend._broker_connected = pi._connected = True
+
+    def send(topic, data, retained=False):
+        backend._on_message(backend._client, None, SimpleNamespace(
+            topic=topic, payload=json.dumps(data).encode(), retain=retained))
+
+    def last_publish():
+        call = backend._client.publish.call_args
+        assert not call.kwargs["retain"]
+        return json.loads(call.args[1])
+
+    def probe():
+        send(pi.topic("telemetry/sensors"), pi._build_sensor_telemetry())
+        body = last_publish()
+        assert body["action"] == "clock_probe"
+        t.now += .006
+        pi._on_message(None, None, SimpleNamespace(topic=pi.topic("cmd/system"),
+                       payload=json.dumps(body).encode(), retain=False))
+        ack = json.loads(pi._client.publish.call_args.args[1])
+        assert ack["ok"] and ack["cmd_id"] == body["cmd_id"]
+        t.now += .008
+        return ack
+
+    ack = probe()
+    send(pi.topic("ack"), ack)
+    assert backend.publish_motion_command("forward")["reason"] == "clock_sync_pending"
+    assert backend.publish_motion_command("stop")["ok"]
+    assert backend.publish_motion_command("emergency_stop")["ok"]
+    t.now += .6
+    ack = probe()
+    for topic, data, retained in [
+        (pi.topic("ack"), ack, True), ("hcrobot/other/ack", ack, False),
+        (pi.topic("ack"), dict(ack, robot_id="other"), False),
+        (pi.topic("ack"), dict(ack, cmd_id="clock-foreign"), False),
+        (pi.topic("ack"), dict(ack, ok=False), False),
+    ]:
+        send(topic, data, retained)
+        assert backend.get_status()["command_clock_pending"]
+    send(pi.topic("ack"), ack)
+    state = backend.get_status()
+    assert not state["command_clock_pending"] and state["acks_received"] == 0
+    assert state["last_ack_rtt_ms"] is None and not backend._pending_acks
+    assert -15 < state["command_clock_offset_ms"] + laptop_ahead * 1000 <= 0
+    safety.command.assert_not_called()
+    for action in ("set_eco_mode", "set_wifi_adapter"):
+        assert backend.publish_system_command(action, wait_ack_sec=0)["ok"]
+        assert 0 <= 1000+t.now-last_publish()["ts"] < .015
+    t.ahead = 0  # Windows adjusted while running: no jump in the Pi time base.
+    for command in ("w", "s", "a", "d"):
+        t.now += .1
+        assert backend.publish_motion_command(command, robot_id="RC-001")["ok"]
+        body = last_publish()
+        assert body["robot_id"] == "sim" and 0 <= 1000+t.now-body["ts"] < .015
+        assert not pi._receive_motion(body, True)[0]
+        assert pi._receive_motion(body, False)[0]
+        assert not pi._receive_motion(body, False)[0]
+        assert pi._receive_motion({"command": "stop"}, False)[0]
+    assert safety.command.call_count == 4
+    assert backend.publish_motion_command("w")["ok"]
+    queued = last_publish()
+    t.now += .8
+    assert pi._receive_motion(queued, False) == (False, "stale_or_retained_motion")
+    t.now += 3
+    assert backend.publish_motion_command("w")["reason"] == "clock_sync_pending"
+    assert backend.publish_motion_command("stop")["ok"]
+    send(pi.topic("ack"), probe())
+    t.now += .6
+    send(pi.topic("ack"), probe())
+    assert not backend.get_status()["command_clock_pending"]
+    backend._on_disconnect(None, None)
+    assert backend.get_status()["command_clock_pending"]
+    assert not backend.publish_motion_command("w")["ok"]
+    # Reconnecting a different robot must not route "sim" commands to it.
+    backend._broker_connected = True
+    send("hcrobot/other/status", {"robot_id": "other", "online": True})
+    backend._client.publish.reset_mock()
+    assert not backend.publish_motion_command("w", robot_id="sim")["ok"]
+    backend._client.publish.assert_not_called()
+    send(pi.topic("status"), {"robot_id": "sim", "online": True})
+    assert backend.publish_motion_command("w", robot_id="sim")["reason"] == "clock_sync_pending"
+    send(pi.topic("ack"), probe())
+    t.now += .6
+    send(pi.topic("ack"), probe())
+    assert backend.publish_motion_command("w", robot_id="sim")["ok"]
+    assert last_publish()["robot_id"] == "sim"
+
+
+def test_clock_probes_reject_delays_outliers_and_stale_estimates(monkeypatch):
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
+    from app.services.hardware import command_clock
+
+    clock = command_clock.CommandClock()
+    assert clock.timestamp(0., 100.) == 100.  # no clock capability on older Pis
+    for i, (delay, value) in enumerate([
+        (.4, 100.), (.02, float("nan")), (.02, True), (.02, 99999.),
+        (.014, 104.), (.014, 106.), (.014, 106.), (.014, 107.),
+    ]):
+        wall = 101.428+i
+        monkeypatch.setattr(command_clock, "time", SimpleNamespace(time=lambda: wall))
+        key = clock.observe(100.+i, i)
+        assert key
+        clock.acknowledge(key, value, i+delay)
+        if i < 7:
+            assert clock.timestamp(i+delay, wall) is None
+    assert 107.9 < clock.timestamp(8., 109.428) <= 108.
+    for i in range(8, 21):
+        clock.observe(100.+i, i)  # probes with no responses
+    assert clock.timestamp(20., 121.428) is None
 
 
 def test_brake_failure_blocks_commands_and_retries_at_pi():

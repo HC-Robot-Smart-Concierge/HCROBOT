@@ -11,7 +11,7 @@ MQTT (Mosquitto) Bridge cho Backend FastAPI <-> Raspberry Pi 5.
 from __future__ import annotations
 
 from collections import deque
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 import importlib
 import json
@@ -20,6 +20,8 @@ import threading
 import time
 import uuid
 from typing import Any, Callable, Optional
+
+from .command_clock import CommandClock
 
 logger = logging.getLogger("RobotMQTTBridge")
 
@@ -46,6 +48,7 @@ class _RobotMQTTState:
     """Trạng thái MQTT độc lập cho từng robot (theo robot_id)."""
 
     robot_id: str
+    clock: CommandClock = field(default_factory=CommandClock)
     online: Optional[bool] = None
     status_reason: Optional[str] = None
     status_at: float = 0.0
@@ -135,7 +138,10 @@ class BackendMQTTBridge:
         if not rid:
             return self.robot_id
         direct = self._robots.get(rid)
-        if direct is not None and direct.online is not None:
+        # On reconnect, a previously seen MQTT ID must wait for its own Pi.
+        # It must not become a fleet alias for the first Pi to come online.
+        if direct is not None and (direct.online is not None or direct.status_at
+                                   or direct.latest_sensors is not None or direct.latest_hardware is not None):
             return rid
         # Alias mã fleet DB (vd: "RC-001") sang MQTT robot_id mặc định ("hc_pi5_01")
         # nếu mã gọi lên chưa từng xuất hiện trên Mosquitto nhưng Pi 5 mặc định đang online.
@@ -299,6 +305,9 @@ class BackendMQTTBridge:
             self._client = None
             self._started = False
             self._broker_connected = False
+            for state in self._robots.values():
+                state.clock = CommandClock(required=state.clock.required)
+                state.online = None
         if client is not None:
             try:
                 client.disconnect()
@@ -366,6 +375,8 @@ class BackendMQTTBridge:
             was_connected = self._broker_connected
             self._broker_connected = False
             for state in self._robots.values():
+                state.clock = CommandClock(required=state.clock.required)
+                state.online = None
                 state.mission_at = 0.0
                 state.last_ack_at = state.last_ack_timeout_at = 0.0
                 state.last_ack_rtt_ms = None
@@ -439,6 +450,7 @@ class BackendMQTTBridge:
             reason = payload.get("reason")
             with self._lock:
                 state = self._get_state_locked(rid)
+                state.clock = CommandClock(required=state.clock.required)
                 state.online = is_online
                 state.status_reason = reason
                 state.status_at = now_mono
@@ -466,6 +478,9 @@ class BackendMQTTBridge:
             return
 
         if suffix == "telemetry/sensors":
+            if getattr(msg, "retain", False):
+                return
+            probe_id = None
             missing = self._inspect_sensors_missing(payload)
             missing_sig = tuple(missing)
             trace_meta = payload.get("_trace") if isinstance(payload.get("_trace"), dict) else {}
@@ -504,6 +519,10 @@ class BackendMQTTBridge:
                     state.last_pi_sent_fail = trace_meta["pi_sent_fail"]
                 if state.online is None:
                     state.online = True
+                if (self._broker_connected and state.online and _client is self._client
+                        and _client is not None and payload.get("clock_probe") is True
+                        and payload.get("robot_id") == rid):
+                    probe_id = state.clock.observe(payload.get("ts"), time.perf_counter())
 
                 missing_changed = state.last_sensor_missing_sig is not None and missing_sig != state.last_sensor_missing_sig
                 should_trace = (
@@ -532,6 +551,14 @@ class BackendMQTTBridge:
                         missing_fields=missing,
                         robot_id=rid,
                     )
+            if probe_id:
+                # Asynchronous only. The motion path never waits for or retries a probe.
+                probe = {"action": "clock_probe", "cmd_id": probe_id, "robot_id": rid}
+                try:
+                    _client.publish(f"{self.topic_prefix}/{rid}/cmd/system", json.dumps(probe),
+                                    qos=0, retain=False)
+                except (OSError, ValueError, RuntimeError) as exc:
+                    logger.debug("Clock probe not sent for %s: %s", rid, exc)
             if log_event and missing:
                 logger.warning(
                     "[MQTT TRACE] ⚠️ [%s] Backend nhận sensors #%d nhưng THIẾU: [%s]",
@@ -590,6 +617,14 @@ class BackendMQTTBridge:
                 return
             ack_ok = payload.get("ok") is True
             ack_detail = str(payload.get("detail") or "")
+            if cmd_id.startswith("clock-"):
+                # Probe traffic must never confirm a command or affect drive RTT/timeout metrics.
+                with self._lock:
+                    state = self._robots.get(rid)
+                    if (state and state.online and self._broker_connected and _client is self._client
+                            and ack_ok and ack_detail == "clock_probe" and payload.get("robot_id") == rid):
+                        state.clock.acknowledge(cmd_id, payload.get("ts"), time.perf_counter())
+                return
             with self._lock:
                 state = self._get_state_locked(rid)
                 state.acks_received += 1
@@ -801,6 +836,11 @@ class BackendMQTTBridge:
                 )
                 return {"ok": False, "robot_id": rid, "reason": f"mqtt_not_ready:{reason}"}
             client = self._client
+            stamp = state.clock.timestamp(time.perf_counter(), time.time())
+            if stamp is None:
+                if command not in ("stop", "emergency_stop", "emergency_status", "x", "drive:0:0"):
+                    return {"ok": False, "robot_id": rid, "reason": "clock_sync_pending"}
+                stamp = time.time()
             cmd_id = uuid.uuid4().hex[:12]
             ev = threading.Event()
             sent_mono = time.monotonic()
@@ -815,7 +855,7 @@ class BackendMQTTBridge:
             "robot_id": rid,
             "command": command,
             "source": "admin",
-            "ts": time.time(),
+            "ts": stamp,
         }
         if ack_timed_out:
             body["ack_timed_out"] = True
@@ -926,6 +966,11 @@ class BackendMQTTBridge:
                 )
                 return {"ok": False, "robot_id": rid, "reason": f"mqtt_not_ready:{reason}"}
             client = self._client
+            stamp = time.time()
+            if action in ("set_eco_mode", "set_wifi_adapter"):
+                stamp = state.clock.timestamp(time.perf_counter(), stamp)
+                if stamp is None:
+                    return {"ok": False, "robot_id": rid, "reason": "clock_sync_pending"}
             cmd_id = uuid.uuid4().hex[:12]
             ev = threading.Event()
             sent_mono = time.monotonic()
@@ -938,7 +983,7 @@ class BackendMQTTBridge:
             "robot_id": rid,
             "action": action,
             "payload": payload or {},
-            "ts": time.time(),
+            "ts": stamp,
         }
         try:
             suffix = "cmd/system"
@@ -1021,6 +1066,8 @@ class BackendMQTTBridge:
         rid = self._resolve_robot_id(robot_id)
         with self._lock:
             state = self._get_state_locked(rid, create=False)
+            wall = time.time()
+            stamp = state.clock.estimate(time.perf_counter())
             hw_age = round(now_mono - state.latest_hardware_at, 2) if state.latest_hardware_at > 0 else None
             sensor_age = round(now_mono - state.latest_sensors_at, 2) if state.latest_sensors_at > 0 else None
             sensor_hz = round(state.sensor_hz, 1) if (sensor_age is not None and sensor_age <= 3.0) else 0.0
@@ -1048,6 +1095,8 @@ class BackendMQTTBridge:
                 "broker_connected": self._broker_connected,
                 "robot_id": rid,
                 "robot_online": state.online,
+                "command_clock_offset_ms": round((stamp - wall) * 1000) if stamp is not None else None,
+                "command_clock_pending": state.clock.required and stamp is None,
                 "lwt_reason": state.status_reason,
                 "last_ack_rtt_ms": state.last_ack_rtt_ms,
                 "last_ack_age_sec": round(now_mono - state.last_ack_at, 2) if state.last_ack_at else None,

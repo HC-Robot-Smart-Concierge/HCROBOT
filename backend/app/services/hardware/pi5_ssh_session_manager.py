@@ -149,7 +149,7 @@ class PersistentSshSession:
         finally:
             self._mark_closed("Phien SSH da ket thuc.")
 
-    def _mark_closed(self, message: str) -> None:
+    def _mark_closed(self, message: str, *, manual=False) -> None:
         with self._lock:
             if self._closed:
                 return
@@ -162,10 +162,11 @@ class PersistentSshSession:
             self.client.close()
         except Exception:
             pass
-        self._broadcast({"type": "status", "connected": False, "closed": True, "message": message})
+        self._broadcast({"type": "status", "connected": False, "closed": True,
+                         "manual_disconnect": manual, "message": message})
 
-    def close(self, reason: str = "Da ngat ket noi SSH theo yeu cau.") -> None:
-        self._mark_closed(reason)
+    def close(self, reason: str = "Da ngat ket noi SSH theo yeu cau.", *, manual: bool = True) -> None:
+        self._mark_closed(reason, manual=manual)
 
     def info(self) -> Dict[str, Any]:
         return {
@@ -221,7 +222,7 @@ class Pi5SshSessionManager:
             same_target = (existing.host == host and existing.user == user and existing.port == port)
             if same_target and not force_new:
                 return existing, True
-            existing.close("Dang mo phien SSH moi...")
+            existing.close("Dang mo phien SSH moi...", manual=False)
             with self._lock:
                 self._sessions.pop(key, None)
 

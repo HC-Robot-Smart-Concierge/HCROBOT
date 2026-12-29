@@ -53,23 +53,51 @@ else
 fi
 
 echo "=== [0/5] DON DEP CAC TIEN TRINH CU (NEU CO) ==="
+for pid in $(pgrep -u "$UID" -f 'start_wsl_(navigation|slam)\.sh' 2>/dev/null || true); do
+  if [ "$pid" != "$$" ]; then
+    kill -TERM "$pid" 2>/dev/null || true
+    for _ in $(seq 1 20); do
+      kill -0 "$pid" 2>/dev/null || break
+      sleep 0.1
+    done
+    kill -KILL "$pid" 2>/dev/null || true
+  fi
+done
 killall -q rosbridge_websocket foxglove_bridge async_slam_toolbox_node robot_state_publisher \
   map_server amcl controller_server planner_server behavior_server bt_navigator \
   waypoint_follower lifecycle_manager component_container_isolated 2>/dev/null || true
 pkill -f "rosbridge_websocket" 2>/dev/null || true
 pkill -f "[r]os2 launch rosbridge_server" 2>/dev/null || true
 pkill -f "[r]os2 launch foxglove_bridge" 2>/dev/null || true
+pkill -f '/[r]osapi/rosapi_node' 2>/dev/null || true
 pkill -f "lidar_ws_to_ros2.py" 2>/dev/null || true
 pkill -f "static_transform_publisher" 2>/dev/null || true
 pkill -f "async_slam_toolbox_node" 2>/dev/null || true
 pkill -f "frontier_explorer.py" 2>/dev/null || true
 # Gac cong dinh vi cua che do Navigation con sot se HUY moi goal cua bo tu quet => tat.
 pkill -INT -f "[l]ocalization_manager.py" 2>/dev/null || true
+pkill -TERM -f "[l]ocalization_manager.py" 2>/dev/null || true
 pkill -f "[n]avigation_launch.py" 2>/dev/null || true
+pkill -f "[z]one_filters_launch.py" 2>/dev/null || true
+pkill -f "costmap_filter_info_server" 2>/dev/null || true
+pkill -f "lifecycle_manager_costmap_filters" 2>/dev/null || true
 pkill -f "_ros2_daemon" 2>/dev/null || true
-fuser -k 9090/tcp 2>/dev/null || true
-fuser -k 8765/tcp 2>/dev/null || true
-sleep 1
+sleep 0.8
+killall -9 rosbridge_websocket foxglove_bridge async_slam_toolbox_node robot_state_publisher \
+  map_server amcl controller_server planner_server behavior_server bt_navigator \
+  waypoint_follower lifecycle_manager component_container_isolated 2>/dev/null || true
+pkill -9 -f '[f]rontier_explorer.py|[l]ocalization_manager.py|[n]avigation_launch.py|[z]one_filters_launch.py|[l]idar_ws_to_ros2.py|[c]ostmap_filter_info_server|[l]ifecycle_manager_costmap_filters|/[r]os2 launch (rosbridge_server|foxglove_bridge)|/[r]osapi/rosapi_node|/[r]osbridge_websocket|[a]sync_slam_toolbox_node|[s]tatic_transform_publisher|_ros2_daemon' 2>/dev/null || true
+fuser -k -9 "${ROSBRIDGE_PORT}/tcp" 2>/dev/null || true
+fuser -k -9 "${FOXGLOVE_PORT}/tcp" 2>/dev/null || true
+rm -f /dev/shm/fastrtps_* /dev/shm/sem.fastrtps_* 2>/dev/null || true
+for _wait_port in $(seq 1 30); do
+  if ! (echo >/dev/tcp/127.0.0.1/"$ROSBRIDGE_PORT") 2>/dev/null \
+    && ! (echo >/dev/tcp/127.0.0.1/"$FOXGLOVE_PORT") 2>/dev/null; then
+    break
+  fi
+  sleep 0.1
+done
+sleep 0.3
 
 echo "=== [1/5] KHOI DONG ROBOT STATE PUBLISHER (URDF 3D Model & TF Tree) ==="
 URDF_PATH="$SCRIPT_DIR/../description/robot.urdf"
@@ -87,6 +115,10 @@ ros2 launch foxglove_bridge foxglove_bridge_launch.xml \
   port:="$FOXGLOVE_PORT" address:=0.0.0.0 use_sim_time:=False &
 FOXGLOVE_PID=$!
 sleep 2
+
+if [ -n "${HCROBOT_READY_TOKEN:-}" ]; then
+  printf '%s' "$HCROBOT_READY_TOKEN" > /tmp/hcrobot-runtime-ready
+fi
 
 echo "=== [4/5] KHOI DONG LIDAR BRIDGE (Pi 5 WS -> ROS 2 /scan & TF) ==="
 HCROBOT_MODE=MAPPING \
@@ -230,9 +262,10 @@ stop_robot() {
   done
 }
 cleanup() {
-  kill $EXPLORE_PID $NAV_PID 2>/dev/null || true
+  kill -TERM $EXPLORE_PID $NAV_PID 2>/dev/null || true
   stop_robot
-  kill $RSP_PID $BRIDGE_PID $FOXGLOVE_PID $LIDAR_PID $SLAM_PID 2>/dev/null || true
+  kill -TERM $RSP_PID $BRIDGE_PID $FOXGLOVE_PID $LIDAR_PID $SLAM_PID 2>/dev/null || true
+  pkill -f '/[r]osapi/rosapi_node' 2>/dev/null || true
   stop_robot
 }
 trap cleanup EXIT INT TERM

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { PowerOff, RefreshCw, Send, Square, Terminal, Trash2, X } from 'lucide-react';
 import { buildRobotSshWsUrl } from '../../services/operationsApi';
+import { sshPaused, pauseSsh, sshPauseKey, SSH_PAUSE_EVENT } from './sshPause';
 
 const ANSI_REGEX = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07]*(\x07|\x1b\\)|\r/g;
 const MAX_BUFFER_CHARS = 65536;
@@ -118,6 +119,7 @@ export const Pi5SshTerminalModal = ({
   const [output, setOutput] = useState('');
   const [statusText, setStatusText] = useState('');
   const [connected, setConnected] = useState(false);
+  const [isAutoPaused, setIsAutoPaused] = useState(() => sshPaused(robotId));
   const [isReconnecting, setIsReconnecting] = useState(false);
   const [commandInput, setCommandInput] = useState('');
   const [history, setHistory] = useState(() => loadCmdHistory(robotId));
@@ -145,14 +147,40 @@ export const Pi5SshTerminalModal = ({
   useEffect(() => {
     isOpenRef.current = isOpen;
     if (isOpen) {
-      manualDisconnectRef.current = false;
+      const paused = sshPaused(robotId);
+      manualDisconnectRef.current = paused;
+      setIsAutoPaused(paused);
       reconnectAttemptRef.current = 0;
       setIsReconnecting(false);
     } else {
       clearReconnectTimer();
       setIsReconnecting(false);
     }
-  }, [isOpen, clearReconnectTimer]);
+  }, [isOpen, robotId, clearReconnectTimer]);
+
+  useEffect(() => {
+    function syncPauseState(paused) {
+      manualDisconnectRef.current = paused;
+      setIsAutoPaused(paused);
+      if (!paused) return;
+      clearReconnectTimer();
+      setIsReconnecting(false);
+    }
+    function handleStorage(event) {
+      if (event.key !== sshPauseKey(robotId)) return;
+      syncPauseState(event.newValue === '1');
+    }
+    function handlePauseEvent(event) {
+      if (event.detail?.id !== robotId) return;
+      syncPauseState(Boolean(event.detail?.paused));
+    }
+    window.addEventListener('storage', handleStorage);
+    window.addEventListener(SSH_PAUSE_EVENT, handlePauseEvent);
+    return () => {
+      window.removeEventListener('storage', handleStorage);
+      window.removeEventListener(SSH_PAUSE_EVENT, handlePauseEvent);
+    };
+  }, [robotId, clearReconnectTimer]);
 
   useEffect(() => {
     if (host) setTargetHost(host);
@@ -211,6 +239,10 @@ export const Pi5SshTerminalModal = ({
   useEffect(() => {
     if (!isOpen) return undefined;
     clearReconnectTimer();
+    if (manualDisconnectRef.current || sshPaused(robotId)) {
+      setStatusText(isEN ? 'Auto-connect paused. Select Reconnect to start.' : 'Đã tắt tự kết nối. Bấm Kết nối lại để mở SSH.');
+      return undefined;
+    }
     const activeCreds = credsRef.current;
     const forceNew = forceNewRef.current;
     forceNewRef.current = false;
@@ -237,6 +269,10 @@ export const Pi5SshTerminalModal = ({
 
       ws.onopen = () => {
         if (!isEffectActive) return;
+        if (manualDisconnectRef.current || sshPaused(robotId)) {
+          ws.close();
+          return;
+        }
         ws.send(JSON.stringify({
           type: 'connect',
           host: activeCreds.host,
@@ -256,9 +292,17 @@ export const Pi5SshTerminalModal = ({
           } else if (msg.type === 'output') {
             appendOutput(msg.data);
           } else if (msg.type === 'status') {
+            if (msg.manual_disconnect) {
+              pauseSsh(robotId, true);
+              manualDisconnectRef.current = true;
+              setIsAutoPaused(true);
+              clearReconnectTimer();
+              setIsReconnecting(false);
+            }
             const isConn = Boolean(msg.connected);
             setConnected(isConn);
             if (isConn) {
+              setIsAutoPaused(false);
               const wasReconnecting = reconnectAttemptRef.current > 0;
               reconnectAttemptRef.current = 0;
               clearReconnectTimer();
@@ -380,7 +424,9 @@ export const Pi5SshTerminalModal = ({
 
   const handleReconnectSubmit = (e) => {
     e.preventDefault();
+    pauseSsh(robotId, false);
     manualDisconnectRef.current = false;
+    setIsAutoPaused(false);
     reconnectAttemptRef.current = 0;
     clearReconnectTimer();
     setIsReconnecting(false);
@@ -390,7 +436,9 @@ export const Pi5SshTerminalModal = ({
   };
 
   const handleForceNewSession = () => {
+    pauseSsh(robotId, false);
     manualDisconnectRef.current = false;
+    setIsAutoPaused(false);
     reconnectAttemptRef.current = 0;
     clearReconnectTimer();
     setIsReconnecting(false);
@@ -400,7 +448,9 @@ export const Pi5SshTerminalModal = ({
   };
 
   const handleDisconnectSession = () => {
+    pauseSsh(robotId, true);
     manualDisconnectRef.current = true;
+    setIsAutoPaused(true);
     reconnectAttemptRef.current = 0;
     clearReconnectTimer();
     setIsReconnecting(false);
@@ -569,7 +619,7 @@ export const Pi5SshTerminalModal = ({
             type="submit"
             className="px-3.5 py-1.5 rounded-lg bg-[#9E8055] hover:bg-[#86693F] text-white text-xs font-bold cursor-pointer"
           >
-            {isEN ? 'Connect' : 'Kết nối'}
+            {isAutoPaused ? (isEN ? 'Reconnect' : 'Kết nối lại') : (isEN ? 'Connect' : 'Kết nối')}
           </button>
         </form>
 

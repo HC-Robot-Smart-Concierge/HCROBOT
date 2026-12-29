@@ -79,6 +79,7 @@ class Settings(BaseSettings):
     # MQTT (Mosquitto) Bridge: Backend <-> Raspberry Pi 5 (QoS 1 commands, QoS 0 sensors, LWT offline)
     # Mặc định Mosquitto chạy trực tiếp trên Pi.
     MQTT_ENABLED: bool = True
+    HCROBOT_ROUTE_STANDBY: bool = False
     MQTT_BROKER_HOST: str = ""
 
     @property

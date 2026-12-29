@@ -135,6 +135,8 @@ class PiMQTTBridge(MotionPublisher):
         self.pi_nav = os.getenv("HCROBOT_PI_NAV") == "1"
         # pi_nav is a startup capability (requires all sensor guards). The motor
         # owns the live choice even if the dashboard or ROS process restarts.
+        self._route_timeout = None
+        self._route_transfer = None
         self.controller_path = controller_path
         self.controller = "pi" if self.pi_nav else "wsl"
         if self.pi_nav and controller_path and controller_path.exists():
@@ -490,6 +492,7 @@ class PiMQTTBridge(MotionPublisher):
             return not self._stop_failed
 
     def _stop_remote_motion(self):
+        self._route_timeout = self._route_transfer = None
         # Registered loopback commands predate this brake even on a coarse wall clock.
         for waiter in self._local_commands.values():
             if isinstance(waiter, threading.Event):
@@ -560,6 +563,10 @@ class PiMQTTBridge(MotionPublisher):
                 or self.safety.motion != "stop" or mono - self._last_intent < 1
                 or mono - self._external_motion_at < 1):
             return False, "busy"
+        takeover = payload.get("route_timeout")
+        if takeover is not None and (target != "pi" or not self._route_timeout
+                or self._route_timeout != (takeover, self.nav_session)):
+            return False, "timeout_changed"
         if target == self.controller:
             return False, "controller_changed"
         self._stop_remote_motion()
@@ -579,6 +586,8 @@ class PiMQTTBridge(MotionPublisher):
         self.nav_session = uuid.uuid4().hex
         self._last_motion_ts = time.time()
         self._remote_resume_after = self._last_motion_ts + 0.25
+        if takeover is not None:
+            self._route_transfer = (payload["cmd_id"], self.nav_session)
         self._manual_override = target == "wsl"
         self._manual_until = 0.0
         self._last_auto = mono if self._manual_override else float("-inf")
@@ -630,6 +639,7 @@ class PiMQTTBridge(MotionPublisher):
         if self._local_only:
             return False, "local_test_only"
         mono = time.monotonic()
+        self._route_timeout = None
         self._last_intent = mono
         if self.emergency_stopped or self._stop_failed:
             return False, "emergency_stopped" if self.emergency_stopped else "motor_stop_failed"
@@ -952,7 +962,12 @@ class PiMQTTBridge(MotionPublisher):
                     data["safety"] = {**data["safety"], "undervoltage_now": self.eco.undervoltage_now}
                 if self.pi_nav and self.broker_host in ("127.0.0.1", "localhost", "::1"):
                     with self._motion_lock:
+                        for key, proof in (("route_timeout", self._route_timeout),
+                                           ("route_transfer", self._route_transfer)):
+                            if proof and proof[1] == self.nav_session:
+                                data["safety"][key] = proof[0]
                         data["safety"]["controller"] = self.controller
+                        data["safety"]["route_standby"] = True
                         data["safety"]["controller_epoch"] = self.controller_epoch
                         data["safety"]["nav_session"] = (
                             None if self.emergency_stopped or self._stop_failed else self.nav_session
@@ -1084,10 +1099,14 @@ class PiMQTTBridge(MotionPublisher):
         now = time.time()
         self._last_motion_ts = max(self._last_motion_ts, now)
         self._remote_resume_after = now + 0.25
+        previous_session = self.nav_session
         if self.pi_nav:
             self.nav_session = uuid.uuid4().hex
+        eligible = self.pi_nav and self.controller == "wsl" and self._owner == "nav2"
         self._link.event("watchdog", time.monotonic(), now)
         self._stop_remote_motion()
+        if eligible and not self._stop_failed:
+            self._route_timeout = (previous_session, self.nav_session)
 
     def _watch_motion(self):
         # Sensor and hardware providers can block independently of motor control.

@@ -1058,7 +1058,19 @@ class WorkflowRuntime:
         request = self.directory / f'{run.id}.json'
         control = self.directory / f'{run.id}.control.json'
         events = self.directory / f'{run.id}.events.jsonl'
-        atomic_json(request, run.payload)
+        from app.core.config import settings
+        snapshot = dict(run.payload)
+        snapshot.pop("standby_version", None)
+        # Scheduled runs must still honor the backend clock even during an outage.
+        if settings.HCROBOT_ROUTE_STANDBY and deadline is None and any(
+                (step.get("params") or {}).get("source_route_id") for step in snapshot["steps"]):
+            from app.services.hardware.pi_map import navigation_map
+            try:
+                _, snapshot["standby_version"] = await asyncio.to_thread(navigation_map, snapshot["map_id"])
+            except (OSError, ValueError) as exc:
+                await self.finish(run.id, "FAILED", str(exc))
+                return
+        atomic_json(request, snapshot)
         expires_at = min(now + LEASE_SECONDS, deadline) if deadline is not None else now + LEASE_SECONDS
         atomic_json(control, {'cancel': False, 'expires_at': expires_at})
         from app.services.hardware.ros2_runtime_service import ros2_runtime_service
@@ -1073,7 +1085,8 @@ class WorkflowRuntime:
         try:
             log = open(self.directory / f'{run.id}.log', 'ab')
             try:
-                process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
+                options = {"env": ros2_runtime_service._mqtt_environment()} if snapshot.get("standby_version") else {}
+                process = subprocess.Popen(command, **options, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
                                            creationflags=int(getattr(subprocess, 'CREATE_NO_WINDOW', 0)))
             finally:
                 log.close()
@@ -1146,6 +1159,8 @@ class WorkflowRuntime:
                             offset = stream.tell()
                             run.events = [*(run.events or [])[-99:], event]
                             run.payload = {**advance_checkpoint(run.payload, event), "event_offset": offset}
+                            if event["type"] == "PI_STANDBY":
+                                run.payload = {**run.payload, "pi_standby": event}
                             run.current_step_index = event.get('step_index', run.current_step_index)
                             run.round_index = event.get('round_index', run.round_index)
                             item['phase'] = run_phase(item.get('phase'), event['type'])

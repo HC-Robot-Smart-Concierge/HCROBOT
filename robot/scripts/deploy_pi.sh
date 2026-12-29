@@ -68,11 +68,14 @@ done
 
 echo "== Kiểm tra trên Pi"
 ssh "$PI" bash -s -- "$REMOTE_DIR" <<'EOS'
+set -e
 cd "$1"
-python3 -m py_compile main.py mqtt_bridge.py pi_wifi_radio.py obstacle_safety.py lidar_safety.py pi_mqtt.py motion_watchdog.py motor_controller.py scripts/lidar_service.py \
+python3 -B -c 'import pathlib, sys
+for name in sys.argv[1:]:
+    compile(pathlib.Path(name).read_bytes(), name, "exec")' main.py mqtt_bridge.py pi_wifi_radio.py obstacle_safety.py lidar_safety.py pi_mqtt.py motion_watchdog.py motor_controller.py scripts/lidar_service.py \
   scripts/pi_eco.py scripts/pi_power_monitor.py scripts/wifi_adapter.py \
-  scripts/pi_network_status.py scripts/wifi_watchdog.py scripts/wifi_roaming.py scripts/wifi_heatmap.py scripts/camera_stream.py scripts/person_vision.py \
-  && echo "   Cú pháp Python: OK"
+  scripts/pi_network_status.py scripts/wifi_watchdog.py scripts/wifi_roaming.py scripts/wifi_heatmap.py scripts/camera_stream.py scripts/person_vision.py
+echo "   Cú pháp Python: OK"
 python3 - <<'PY'
 import yaml
 s = ((yaml.safe_load(open("settings.yaml", encoding="utf-8")) or {}).get("robot") or {}).get("safety") or {}
@@ -82,7 +85,9 @@ PY
 if grep -q telemetry/sensors mqtt_bridge.py; then
   echo "   main.py có gửi trạng thái an toàn về laptop (dòng 🩺 sẽ hiện 'Sonar' và lý do Pi chặn)"
 fi
-if pgrep -f "python3 main.py" >/dev/null; then
+if systemctl is-active --quiet hc-robot.service 2>/dev/null; then
+  echo "   hc-robot.service đang chạy. Nếu vừa cập nhật, khi xe đỗ hãy chạy sudo systemctl restart hc-robot.service"
+elif pgrep -f "python3 main.py" >/dev/null; then
   echo "   !!! main.py ĐANG CHẠY bằng code cũ trong bộ nhớ: Ctrl+C ở terminal đang chạy nó rồi:"
   echo "       cd ~/HCROBOT/robot && sudo python3 main.py"
 else

@@ -17,17 +17,24 @@ fuser -k 6080/tcp 5900/tcp 2>/dev/null || true
 rm -f /tmp/.X99-lock /tmp/.X11-unix/X99 2>/dev/null || true
 
 MAPPING_RUNNING=false
+LAUNCH_PID=""
+READY_TOKEN=""
 if { [ "$MODE" = "mapping" ] || [ "$MODE" = "MAPPING" ]; } \
   && pgrep -f "[l]idar_ws_to_ros2.py" >/dev/null \
   && pgrep -f "[a]sync_slam_toolbox_node" >/dev/null; then
     MAPPING_RUNNING=true
 fi
 
+# Serialize rapid launch requests so concurrent cleanups never collide.
+exec 9>/tmp/hcrobot-wsl-launch.lock
+flock -w 25 9 || true
+
 if [ "$MAPPING_RUNNING" = true ]; then
     echo "MAPPING dang chay: giu nguyen pose graph va occupancy map hien tai."
 
     if ! (echo >/dev/tcp/127.0.0.1/"$ROSBRIDGE_PORT") 2>/dev/null; then
         pkill -f '[r]os2 launch rosbridge_server' 2>/dev/null || true
+        pkill -f '/[r]osapi/rosapi_node' 2>/dev/null || true
         nohup ros2 launch rosbridge_server rosbridge_websocket_launch.xml \
           port:="$ROSBRIDGE_PORT" >/tmp/hcrobot-rosbridge.log 2>&1 &
     fi
@@ -39,27 +46,40 @@ if [ "$MAPPING_RUNNING" = true ]; then
     fi
 else
     echo "Khoi dong ROS 2 mode=$MODE, map=$MAP_NAME"
+    READY_TOKEN="$$-$(date +%s)"
+    rm -f /tmp/hcrobot-runtime-ready
     if [ "$MODE" = "mapping" ] || [ "$MODE" = "MAPPING" ]; then
-        nohup bash "$SCRIPT_DIR/start_wsl_slam.sh" \
-          >/tmp/hcrobot-slam.log 2>&1 &
+        HCROBOT_READY_TOKEN="$READY_TOKEN" nohup bash "$SCRIPT_DIR/start_wsl_slam.sh" \
+          9>&- >/tmp/hcrobot-slam.log 2>&1 &
     else
-        nohup bash "$SCRIPT_DIR/start_wsl_navigation.sh" "$MAP_NAME" \
-          >/tmp/hcrobot-navigation.log 2>&1 &
+        HCROBOT_READY_TOKEN="$READY_TOKEN" nohup bash "$SCRIPT_DIR/start_wsl_navigation.sh" "$MAP_NAME" \
+          9>&- >/tmp/hcrobot-navigation.log 2>&1 &
     fi
-    # Cho stack cu dong han va stack moi chiem lai cac port. Neu kiem tra ngay,
-    # port cua phien cu co the lam wrapper bao READY som trong luc dang restart.
-    sleep 3
+    LAUNCH_PID=$!
+    sleep 1
 fi
 
 echo "Dang cho Rosbridge :$ROSBRIDGE_PORT va Foxglove :$FOXGLOVE_PORT..."
-for _attempt in $(seq 1 30); do
-    if (echo >/dev/tcp/127.0.0.1/"$ROSBRIDGE_PORT") 2>/dev/null \
+for _attempt in $(seq 1 45); do
+    if [ -n "$LAUNCH_PID" ] && ! kill -0 "$LAUNCH_PID" 2>/dev/null; then
+        echo "ERROR: Tien trinh ROS 2 da thoat som khi khoi dong." >&2
+        exit 1
+    fi
+    if { [ -z "$READY_TOKEN" ] || [ "$(cat /tmp/hcrobot-runtime-ready 2>/dev/null)" = "$READY_TOKEN" ]; } \
+      && (echo >/dev/tcp/127.0.0.1/"$ROSBRIDGE_PORT") 2>/dev/null \
       && (echo >/dev/tcp/127.0.0.1/"$FOXGLOVE_PORT") 2>/dev/null; then
         echo "READY: rosbridge=ws://127.0.0.1:$ROSBRIDGE_PORT foxglove=ws://127.0.0.1:$FOXGLOVE_PORT"
+        flock -u 9 2>/dev/null || true
+        exec 9>&-
+        if [ "${HCROBOT_KEEP_ALIVE:-0}" = "1" ] && [ -n "$LAUNCH_PID" ]; then
+            # Keep an active wsl.exe client attached so Windows WSL2 does not
+            # systemd-shutdown Ubuntu-24.04 after the 8s idle timeout.
+            wait "$LAUNCH_PID" || true
+        fi
         exit 0
     fi
     sleep 1
 done
 
-echo "ERROR: ROS 2/Foxglove khong san sang sau 30 giay." >&2
+echo "ERROR: ROS 2/Foxglove khong san sang sau 45 giay." >&2
 exit 1

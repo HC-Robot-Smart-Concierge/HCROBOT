@@ -225,6 +225,8 @@ class Executor(GuestHoldMixin, ObstacleDetourMixin, BatteryBranchMixin, Node):
         self.check_control()
         self.check_battery()
         self.check_guest_interrupt()
+        if getattr(self, "route_mirror", None):
+            self.route_mirror.tick()
         raw = self.reason()
         if raw and getattr(self, '_is_relocalizing', None) and self._is_relocalizing():
             self._raise_localization_hold(raw)
@@ -418,6 +420,8 @@ class Executor(GuestHoldMixin, ObstacleDetourMixin, BatteryBranchMixin, Node):
         """Drive a FOLLOW_ROUTE stretch. GuestHoldMixin.run_route resumes it with the steps
         not yet passed, so both modes report progress through _advance_route_progress."""
         if ROUTE_MODE == 'planner':
+            if self.plan.get("standby_version"):
+                raise RuntimeError("Route standby requires drawn mode")
             return self._follow_route_planner(steps)
         return self._follow_drawn_route(steps)
 
@@ -496,7 +500,13 @@ class Executor(GuestHoldMixin, ObstacleDetourMixin, BatteryBranchMixin, Node):
         context = dict(start=self.index, steps=steps, targets=targets, completed=0)
         self.route_context = context
         deadline = time.monotonic() + sum(target.get('timeout_sec', 120) for target in targets)
+        self.route_mirror = None
         try:
+            if self.plan.get("standby_version"):
+                from workflow_route_mirror import RouteMirror
+                self.route_mirror = RouteMirror()
+                self.route_mirror.begin(self, targets)
+                self.emit("PI_STANDBY", mission_id=self.route_mirror.mid, count=len(targets))
             self.route_tracking_started = False
             first = targets[0]
             rejoining = getattr(self, 'route_rejoining', False)
@@ -549,6 +559,10 @@ class Executor(GuestHoldMixin, ObstacleDetourMixin, BatteryBranchMixin, Node):
                     # Check near confirmed progress, even when the controller
                     # has a long path. A distant part must not mask a pose jump.
                     progress = advance(samples, robot, progress, lookahead=min(6, window_end - 1 - progress))
+                    if self.route_mirror:
+                        reached = samples[progress][3]
+                        self.route_mirror.index = (reached if not future.done() and reached < len(targets)-1
+                                                   and math.dist(robot, samples[progress][:2]) <= .2 else -1)
                     if not future.done() and math.dist(robot, samples[progress][:2]) > 0.5:
                         now = time.monotonic()
                         if off_route_since is None:
@@ -572,6 +586,8 @@ class Executor(GuestHoldMixin, ObstacleDetourMixin, BatteryBranchMixin, Node):
                         if extension_end > window_end:
                             future = self._send_follow_path(samples[progress:extension_end], deadline)
                             window_start, window_end = progress, extension_end
+                if self.route_mirror:
+                    self.route_mirror.index = -1
                 result = future.result()
                 if self.goal is not None:
                     self.finished_goal_ids.add(bytes(self.goal.goal_id.uuid))
@@ -638,6 +654,9 @@ class Executor(GuestHoldMixin, ObstacleDetourMixin, BatteryBranchMixin, Node):
                 deadline += waited
             self._advance_route_progress(len(steps) - 1)
         finally:
+            if self.route_mirror:
+                mirror, self.route_mirror = self.route_mirror, None
+                mirror.close()
             self.route_collision_waiting = False
             self.route_context = None
 

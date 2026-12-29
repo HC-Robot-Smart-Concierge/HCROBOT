@@ -248,3 +248,105 @@ async def test_wifi_pause_requires_confirmed_pi_control(tmp_path, controller, sw
     sync.command.assert_not_awaited()
     await sync.wifi(0, False)
     sync.command.assert_awaited_once_with("wifi_radio", {"seconds": 0, "nonce": "fresh"})
+
+
+@pytest.mark.asyncio
+async def test_route_standby_reconciles_only_matching_failed_run():
+    from app.services.hardware.pi_sync import sync_transferred_route
+    run = SimpleNamespace(robot_id="lab", active_robot_id=None, status="FAILED", events=[],
+                          payload=dict(map_id="office", pi_standby=dict(mission_id="abc", step_index=2, count=4)))
+    db = AsyncMock()
+    db.get.return_value = run
+    runtime = Mock()
+    runtime.sessions.return_value.__aenter__ = AsyncMock(return_value=db)
+    runtime.sessions.return_value.__aexit__ = AsyncMock(return_value=False)
+    state = dict(online=True, progress=dict(workflow_run="run", transferred=True, step_offset=2, point_index=3),
+                 state="SUCCEEDED", mission_id="abc", updated=300, map_id="office")
+    await sync_transferred_route(runtime, "lab", dict(state, mission_id="other"))
+    db.commit.assert_not_awaited()
+    for _ in range(2):
+        await sync_transferred_route(runtime, "lab", state)
+    db.commit.assert_awaited_once()
+    assert run.current_step_index == 5 and run.payload["recovery_blocked"]
+    assert run.status == "FAILED" and run.events[-1]["state"] == "SUCCEEDED"
+
+
+@pytest.mark.asyncio
+async def test_ssh_session_manager_and_http_disconnect_controls(monkeypatch):
+    import asyncio
+    from app.api.v1.endpoints.operations import robot_ssh
+    from app.services.hardware.pi5_ssh_session_manager import Pi5SshSessionManager
+
+    def make_client():
+        channel = SimpleNamespace(
+            closed=False,
+            exit_status_ready=lambda: False,
+            recv_ready=lambda: False,
+            settimeout=lambda *_: None,
+            close=Mock(),
+        )
+        return SimpleNamespace(invoke_shell=Mock(return_value=channel), close=Mock())
+
+    manager = Pi5SshSessionManager(client_factory=lambda *_: make_client())
+    loop = asyncio.get_running_loop()
+    first, reused = manager.get_or_create("RC-001", host="100.93.152.7", port=22, user="phuc")
+    assert not reused and manager.get_status("RC-001")["active"]
+    _, q1 = first.subscribe(loop)
+    second, reused_new = manager.get_or_create("RC-001", host="100.93.152.7", port=22, user="phuc", force_new=True)
+    assert not reused_new and second is not first
+    evt1 = await asyncio.wait_for(q1.get(), timeout=1)
+    assert evt1["closed"] and evt1["manual_disconnect"] is False
+    _, q2 = second.subscribe(loop)
+
+    app = FastAPI()
+    app.include_router(robot_ssh.router)
+    monkeypatch.setattr(robot_ssh, "ssh_session_manager", manager)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        assert (await client.get("/robot/ssh/status", params={"robot_id": "RC-001"})).status_code == 401
+        assert (await client.delete("/robot/ssh/session", params={"robot_id": "RC-001"})).status_code == 401
+        app.dependency_overrides[robot_ssh.require_admin] = lambda: SimpleNamespace(username="admin")
+        status_res = await client.get("/robot/ssh/status", params={"robot_id": "RC-001"})
+        assert status_res.status_code == 200 and status_res.json()["active"] is True
+        del_res = await client.delete("/robot/ssh/session", params={"robot_id": "RC-001"})
+        assert del_res.status_code == 200 and del_res.json() == {"closed": True, "robot_id": "RC-001"}
+        evt2 = await asyncio.wait_for(q2.get(), timeout=1)
+        assert evt2["closed"] and evt2["manual_disconnect"] is True
+        assert (await client.get("/robot/ssh/status", params={"robot_id": "RC-001"})).json()["active"] is False
+
+
+@pytest.mark.asyncio
+async def test_pi_sync_status_and_wifi_endpoint_safety_guards(tmp_path, monkeypatch):
+    from app.api.v1.endpoints.operations import pi_sync as pi_sync_api
+
+    sensors = {"emergency_stopped": True, "wifi_radio": {"nonce": "n1", "enabled": True, "tools": {"nmcli": True, "systemd-run": True}}}
+    bridge = Mock()
+    bridge.get_mission_status.return_value = dict(
+        online=True, state="IDLE", map_id="hall", map_version="v1",
+        map_sync=dict(controller="pi", stationary=True, sync_session="s1", epoch="a" * 32, switching=False, versions={}),
+    )
+    bridge.get_latest_sensors.return_value = sensors
+    sync = PiSync(SimpleNamespace(runtime_dir=tmp_path, maps_dir=tmp_path), bridge)
+    unpaired = sync.status()
+    assert unpaired["telemetry_live"] is True and unpaired["emergency_stopped"] is True and not unpaired["profile"]
+    sync.pair = "RC-001"
+    sync.command = AsyncMock(return_value="wifi_timer_armed")
+
+    app = FastAPI()
+    app.include_router(pi_sync_api.router)
+    monkeypatch.setattr(pi_sync_api, "pi_sync", sync)
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
+        assert (await client.post("/robot/pi-sync/wifi", json={"seconds": 30, "supervised": True})).status_code == 401
+        app.dependency_overrides[pi_sync_api.require_admin] = lambda: {}
+        assert (await client.post("/robot/pi-sync/wifi", json={"seconds": 45, "supervised": True})).status_code == 422
+        assert (await client.post("/robot/pi-sync/wifi", json={"seconds": 30, "supervised": False})).status_code == 409
+        sensors["wifi_radio"]["enabled"] = False
+        assert (await client.post("/robot/pi-sync/wifi", json={"seconds": 30, "supervised": True})).status_code == 409
+        sensors["wifi_radio"]["enabled"] = True
+        ok_pause = await client.post("/robot/pi-sync/wifi", json={"seconds": 30, "supervised": True})
+        assert ok_pause.status_code == 200 and ok_pause.json() == {"accepted": True, "seconds": 30}
+        bridge.get_mission_status.return_value["map_sync"]["controller"] = "wsl"
+        assert (await client.post("/robot/pi-sync/wifi", json={"seconds": 30, "supervised": True})).status_code == 409
+        restore = await client.post("/robot/pi-sync/wifi", json={"seconds": 0, "supervised": False})
+        assert restore.status_code == 200 and restore.json() == {"accepted": True, "seconds": 0}
+    bridge.get_latest_sensors.return_value = None
+    assert sync.status()["telemetry_live"] is False and sync.status()["emergency_stopped"] is None

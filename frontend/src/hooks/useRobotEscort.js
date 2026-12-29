@@ -65,7 +65,7 @@ export function escortIntent(text) {
     const lookup = waypointLookup(destination);
     const language = english ? 'en' : 'vi';
     if (/^(?:len|xuong|up to|down to)$/.test(direction || '')) {
-      return { words, lookup: restroomEscortLookup(lookup) || undefined, requestsEscort: true, language };
+      return { words, lookup: restroomEscortLookup(lookup) || (ELEVATOR.test(lookup?.destination) ? lookup : undefined), requestsEscort: true, language };
     }
     return { words, lookup, requestsEscort: true, language };
   }
@@ -74,6 +74,9 @@ export function escortIntent(text) {
     return { words, lookup: waypointLookup(wish[1]), requestsEscort: true, language: 'vi' };
   }
 
+  if (ELEVATOR.test(phrase) || /^(?:nha ve sinh|phong ve sinh|wc|toilet|restroom)$/.test(phrase)) {
+    return { words, lookup: waypointLookup(phrase), locationQuestion: true };
+  }
   const vietnameseLocation = phrase.match(/^(?:(?:robot|rora|cho toi hoi|cho minh hoi|lam on) )*(.+?) o dau(?: (?:vay|nhe))*$/);
   if (vietnameseLocation) {
     const name = vietnameseLocation[1];
@@ -102,27 +105,30 @@ export function escortIntent(text) {
   return { words };
 }
 
-export function lobbyEscortLookup({ words, requestsEscort, lookup }, destination) {
-  if (!requestsEscort) return null;
-  if (!destination?.name || destination.isDifferentFloor !== false || lookup?.floor > 1) return null;
-  if (/\b(?:len|xuong|upstairs|downstairs|up to|down to|(?:tang|lau|floor) (?:[2-9]|\d{2,})|xem (?:ban do|so do)|show (?:me )?(?:the )?map|qr)\b/.test(words)) return null;
-  return { destination: destination.name, floor: 0 };
-}
+const ELEVATOR = /^(?:thang may|hanh may|elevator|lift)(?: ([a-z0-9]))?(?: o sanh)?$/;
 
-export function groundFloorEscortLookup(intent, response, destination) {
-  return response?.action === 'show_map' ? lobbyEscortLookup(intent, destination) : null;
-}
-
-export function crossFloorMapKey(intent, destination) {
-  return destination?.isDifferentFloor && (intent.requestsEscort || intent.locationQuestion) ? destination.id : null;
+export function guidanceLookup(intent, destination, fromCatalog = false) {
+  const { words, lookup, requestsEscort, locationQuestion } = intent;
+  if (!requestsEscort && !locationQuestion && !fromCatalog) return null;
+  if (/\b(?:xem (?:ban do|so do)|mo ban do|show (?:me )?(?:the )?map|qr|tu di|dung dan|khong can dan)\b/.test(words)) return null;
+  if (fromCatalog && (ELEVATOR.test(lookup?.destination) || RESTROOM_NAME.test(lookup?.destination))) return null;
+  const name = fromCatalog ? destination?.name : lookup?.destination || destination?.name;
+  if (!name) return null;
+  const folded = foldText(name);
+  const elevator = folded.match(ELEVATOR);
+  // The active physical map determines the floor for shared facilities.
+  if (elevator) return { destination: 'thang may' + (elevator[1] ? ' ' + elevator[1] : '') };
+  if (RESTROOM_NAME.test(folded)) return restroomEscortLookup({ destination: folded.replace(/ o sanh$/, '') });
+  const level = String(destination?.floorLevel ?? '').match(/\d+/);
+  const floor = lookup?.floor ?? (destination?.isDifferentFloor && level ? Number(level[0]) : undefined);
+  return { destination: folded, ...(Number.isInteger(floor) ? { floor } : {}) };
 }
 
 export function lobbyDestinationKey(intent, destinations) {
   const name = intent.lookup?.destination || '';
-  let key;
-  if (/^(?:thang may|hanh may|elevator|lift)(?: a)?$/.test(name)) key = 'elevator_ground';
-  else if (RESTROOM_NAME.test(name)) key = 'restroom_ground';
-  return key && lobbyEscortLookup(intent, destinations[key]) ? key : null;
+  if (!intent.requestsEscort && !intent.locationQuestion) return null;
+  const key = ELEVATOR.test(name) ? 'elevator_ground' : RESTROOM_NAME.test(name) ? 'restroom_ground' : null;
+  return key && destinations[key] ? key : null;
 }
 
 export function lobbyGuidanceReply(text) {
@@ -161,6 +167,8 @@ export async function interpretEscortTurn(text, { stage, destination, signal }, 
     if (mode) return { ...local, mode };
   }
   if (stage === 'request' && (local.requestsEscort || (local.lookup && !local.lookup.destination))) return local;
+  if (stage === 'request' && local.locationQuestion &&
+    (ELEVATOR.test(local.lookup?.destination) || RESTROOM_NAME.test(local.lookup?.destination))) return local;
   if (stage === 'arrival' && /^(?:thoi |da )?(?:cam on(?: em| ban)?|du roi|xong roi|no thank you|thanks)$/.test(local.words)) {
     return { ...local, reply: 'cancel' };
   }
@@ -546,9 +554,9 @@ export function useRobotEscort(enabled, sessionId, onStatusSpeech, onListen, cac
       : answer('Dạ, em chưa có điểm dẫn đường tới nơi đó trên bản đồ tầng này ạ.', 'There is no saved guidance waypoint for that destination on this floor.');
   };
 
-  const consume = async (text, { en, hotelDestination, restroomLookup, signal, patrolRunId, communicateStepId, escortSettings, intent }) => {
+  const consume = async (text, { en, destinationLookup, signal, patrolRunId, communicateStepId, escortSettings, intent }) => {
     if (!enabled) return null;
-    const { lookup, requestsEscort } = intent || escortIntent(text);
+    const { lookup } = intent || escortIntent(text);
     const current = context(patrolRunId, communicateStepId).stage === 'confirm' ? pending : null;
     const reply = intent?.reply || escortReplyIntent(text, { pending: Boolean(current), active: Boolean(active) });
     const answer = (vi, english, listen) => guidanceAnswer(current?.en ?? active?.en ?? en, vi, english, listen);
@@ -625,19 +633,12 @@ export function useRobotEscort(enabled, sessionId, onStatusSpeech, onListen, cac
     }
 
     discardPending();
-    if (patrolRunId && hotelDestination?.isDifferentFloor) return null;
-    const fallbackToMap = Boolean(hotelDestination);
-    const floor = lookup?.floor ?? (hotelDestination?.isDifferentFloor === false ? 0 : undefined);
-    if (restroomLookup) return resolveWaypoint(
-      { ...restroomLookup, floor },
-      { en, signal, patrolRunId, communicateStepId, fallbackToMap },
-    );
-    if (!lookup) return null;
-    if (lookup.destination && (!requestsEscort || (lookup.floor == null && hotelDestination?.isDifferentFloor))) return null;
-    return resolveWaypoint({ ...lookup, floor }, { en, signal, patrolRunId, communicateStepId, fallbackToMap });
+    const target = destinationLookup || (lookup && !lookup.destination ? lookup : null);
+    if (!target) return null;
+    return resolveWaypoint(target, { en, signal, patrolRunId, communicateStepId, fallbackToMap: Boolean(target.destination) });
   };
 
-  const lookupRestroom = (intent, destinationKey) => {
+  const lookupChoice = (intent) => {
     const options = restroomChoices.current;
     if (options?.sessionId === sessionId && !intent.locationQuestion) {
       const choice = options.names
@@ -646,7 +647,7 @@ export function useRobotEscort(enabled, sessionId, onStatusSpeech, onListen, cac
         .sort((a, b) => b.words.length - a.words.length);
       if (choice[0] && choice[0].words.length !== choice[1]?.words.length) return { destination: choice[0].name };
     }
-    return intent.requestsEscort ? restroomEscortLookup(intent.lookup, destinationKey) : null;
+    return null;
   };
 
   const discardPending = () => {
@@ -654,6 +655,6 @@ export function useRobotEscort(enabled, sessionId, onStatusSpeech, onListen, cac
     restroomChoices.current = null;
     awaitingPlace.current = null;
   };
-  return { consume, resolveWaypoint, lookupRestroom, cancel, discardPending, context, askDestination,
+  return { consume, resolveWaypoint, lookupChoice, cancel, discardPending, context, askDestination,
     arrivalTurn, atDestination, active, activeStatus, reconnecting, stopState, unverified };
 }

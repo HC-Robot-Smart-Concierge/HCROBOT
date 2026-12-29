@@ -12,6 +12,16 @@ Pi chạy Mosquitto, đọc LiDAR và encoder qua WebSocket cục bộ, chạy m
 
 **Chỉ coi nhiệm vụ đã bắt đầu khi Pi báo đang tự đi.** Pi ghi nhiệm vụ rồi chờ Nav2 chấp nhận mới trả ACK. Khi mất ACK, kiểm tra trạng thái trước khi thử lại. ID trùng không tạo chuyến mới. Pi giữ một nhiệm vụ tại một thời điểm. Backend không xếp hàng đích mới khi Pi mất kết nối. Thời hạn nhận lệnh là 5 giây nên cần đồng bộ đồng hồ Pi và máy chủ.
 
+## Dự phòng cho Workflow bám tuyến trên WSL
+
+Chế độ này mặc định tắt. Chỉ áp dụng cho từng đoạn FOLLOW_ROUTE vẽ sẵn gồm 2–200 điểm, không có giờ kết thúc. Các lệnh lái tay, đoạn đi đến điểm đầu và các node chờ, giao tiếp hay rẽ nhánh không được chuyển sang Pi. Workflow có giờ kết thúc vẫn chạy trên WSL.
+
+1. Khi đã ngắt nguồn động cơ, cài bản phần cứng và gói điều hướng cùng phiên bản theo các mục dưới. Dùng chế độ `endpoint-route`, bật `HCROBOT_PI_NAV=1` cho dịch vụ phần cứng, cài Paho MQTT trong WSL. Không dùng gói chỉ có Endpoint. Kiểm tra `systemctl is-active hc-robot hc-pi-nav mosquitto` và kiểm tra `NRestarts` không tăng.
+2. Trong **Đồng bộ Pi 5**, ghép đúng robot và bản đồ có cả hai lớp vùng. Chọn WSL giữ quyền lái. Chạy định vị trên cả hai máy, xác nhận cùng vị trí và đồng bộ đồng hồ. Đặt `HCROBOT_ROUTE_STANDBY=true` trong `backend/.env` rồi khởi động lại backend. Nếu Pi không xác nhận tuyến, WSL sẽ không cho đoạn đó xuất phát.
+3. Kiểm thử không cấp nguồn động cơ trước. Chạy `python -m pytest robot/test_route_standby.py robot/mqtt_motion_test.py` trên laptop. Kiểm tra dừng khẩn cấp vật lý và phanh ngoài mạng trước mọi thử nghiệm có chuyển động. Đóng SSH không mô phỏng mất mạng. Khi mất liên lạc, nút dừng trên web có thể không đến được xe.
+4. Pi chỉ xét tiếp quản khi mất tín hiệu tiến độ từ 1,5 giây và bộ điều khiển đã phanh do hết hạn lệnh Nav2 của cùng phiên. Pi kiểm tra encoder, định vị, vùng cấm, cảm biến và vị trí trên đúng đoạn đang đi. Nếu không xác nhận được quyền mới hoặc đã quá 6 giây, Pi bỏ tuyến dự phòng. Hủy chủ động khi còn mạng sẽ xóa dự phòng. Khi mất mạng, việc dừng backend hoặc thao tác trên laptop không bảo đảm dừng xe.
+5. Khi mạng trở lại, xem điểm đích và trạng thái trong **Đồng bộ Pi 5**. Kết quả từ Pi thuộc đoạn tuyến đã nhận. Lượt WSL bị lỗi vẫn được ghi nhận riêng. Khi xe đã dừng và đoạn tuyến kết thúc, chuyển quyền về WSL bằng công tắc trong tab này. Không phát lại lượt cũ. Để tắt dự phòng cho lượt mới, đặt `HCROBOT_ROUTE_STANDBY=false` và khởi động lại backend.
+
 ## 1. Chuẩn bị bản đồ và code
 
 Khi xe đã dừng, ngắt nguồn cấp động cơ trong lúc cài đặt. Kiểm tra đúng bản đồ và lưu các vùng trong Dashboard. Cần đủ ba cặp YAML/PGM trong `robot/maps`, `keepout` và `speed`. Ví dụ dưới đây dùng `map_main`. Nếu địa điểm thực tế khác, thay tên map cho đúng.

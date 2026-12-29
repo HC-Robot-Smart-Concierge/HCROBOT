@@ -50,6 +50,7 @@
 .pisync dialog { margin: auto; max-width: min(430px, 92vw); color: inherit; }
 .pisync dialog::backdrop { background: #21261e77; }
 .pisync dialog p { margin: 16px 0; font-size: 14px; }
+.pisync dialog .ps-line + .ps-line { margin-top: 10px; }
 .pisync dialog .ps-actions { justify-content: flex-end; margin-bottom: 0; }
 @media(max-width: 1000px) { .pisync .ps-grid { grid-template-columns: 1fr; } }
 @media(max-width: 600px) { .pisync table, .pisync tbody, .pisync tr, .pisync td { display: block; }
@@ -58,3 +59,16 @@
   .pisync td { border: 0; padding: 3px 0; }
   .pisync td .ps-line { margin-top: 6px; justify-content: flex-start; }
 }
+
+.pisync.ps-embedded { max-width: none; margin: 0; padding: 0; }
+.pisync.ps-embedded > header { margin-bottom: 14px; }
+.pisync.ps-embedded > header h1 { font-size: 15px; letter-spacing: -.01em; }
+.pisync.ps-embedded .ps-card, .pisync.ps-embedded dialog { border-color: #d3bf9c; }
+.pisync .ps-tabs { margin-bottom: 18px; flex-wrap: wrap; }
+.pisync .ps-tabs [aria-pressed=true] { background: #234c40; border-color: #234c40; color: white; }
+.pisync .ps-history { max-height: 285px; overflow: auto; margin-top: 12px; }
+.pisync .ps-history li { display: grid; grid-template-columns: auto 1fr auto; gap: 14px; align-items: center; border-top: 1px solid #ece6da; padding: 9px 0; font-size: 13px; }
+.pisync .ps-history time { font-variant-numeric: tabular-nums; color: #716b62; }
+.pisync article .ps-note { margin: 12px 0 0; }
+.pisync article .ps-bottom .ps-row + .ps-row { margin-top: 8px; }
+.pisync .ps-card > .ps-row > .ps-line { flex-wrap: wrap; }

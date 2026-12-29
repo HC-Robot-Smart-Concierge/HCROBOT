@@ -127,7 +127,7 @@ class PiSync:
         state = self.bridge.get_mission_status()
         online = bool(state.get("online"))
         sync = state.get("map_sync") or {}
-        sensors = self.bridge.get_latest_sensors() if profile else None
+        sensors = self.bridge.get_latest_sensors()
         radio = (sensors or {}).get("wifi_radio") or {}
         active = state.get("map_id")
         versions = sync.get("versions", {})
@@ -136,7 +136,7 @@ class PiSync:
             name, version, deadline = activating
             if (online and (active, state.get("map_version")) == (name, version)) or time.time() > deadline:
                 self.activating = activating = None
-        busy = state.get("state") in ("STARTING", "RUNNING")
+        busy = bool(state.get("standby_route")) or state.get("state") in ("STARTING", "RUNNING")
         controller = sync.get("controller") if online else None
         ready = bool(online and profile and sync.get("sync_session") and sync.get("stationary") and not busy
                      and not self.activating and self.pause_until <= time.time())
@@ -147,12 +147,15 @@ class PiSync:
                        stored=bool(version and versions.get(name) == version),
                        sending=self.sending == name, error=row["error"] or self.errors.get(name))
         return dict(profile=profile, auto=self.auto, online=online, maps=rows, active=active,
+                    telemetry_live=bool(sensors), emergency_stopped=(sensors or {}).get("emergency_stopped"),
                     mqtt_id=settings.MQTT_ROBOT_ID, controller=controller,
                     epoch=sync.get("epoch") if online else None, switching=bool(sync.get("switching")),
                     can_pair=bool(not profile and controller in ("pi", "wsl") and sync.get("epoch")
                                   and sync.get("stationary") and not busy and not sync.get("switching")),
                     version=state.get("map_version"), supported=bool(sync), ready=ready, busy=busy,
                     mission=state.get("state"), blocked=state.get("blocked"),
+                    standby_route=state.get("standby_route"), progress=state.get("progress"),
+                    route_points=len((state.get("target") or {}).get("points") or []),
                     activating=activating[0] if activating else None,
                     radio=radio.get("enabled"), radio_error=radio.get("error"),
                     network_tools=radio.get("tools"),
@@ -268,6 +271,7 @@ class PiSync:
         while True:
             try:
                 await reconcile(workflow_runtime, self.bridge, self.profile, self.bridge.get_mission_status())
+                await sync_transferred_route(workflow_runtime, self.profile, self.bridge.get_mission_status())
             except Exception:
                 log.exception("Pi escort sync failed; retrying next cycle")
             try:
@@ -277,6 +281,36 @@ class PiSync:
             except Exception:
                 log.exception("Pi map sync cycle failed")
             await asyncio.sleep(4)
+
+
+async def sync_transferred_route(runtime, profile, state):
+    """Correlate the local Pi result after the WSL worker has released its reservation."""
+    from app.models.workflow_run import WorkflowRun
+    progress = state.get("progress") or {}
+    rid = progress.get("workflow_run")
+    if not (profile and state.get("online") and progress.get("transferred") and isinstance(rid, str)):
+        return
+    async with runtime.sessions() as db:
+        run = await db.get(WorkflowRun, rid)
+        if not run or run.robot_id != profile or run.active_robot_id or run.status != "FAILED":
+            return
+        event = run.payload.get("pi_standby") or {}
+        index = progress.get("point_index")
+        if (not event or event["mission_id"] != state.get("mission_id")
+                or event["step_index"] != progress.get("step_offset")
+                or type(index) is not int or not 0 <= index < event["count"]
+                or state.get("map_id") != run.payload.get("map_id")):
+            return
+        result = dict(type="PI_ROUTE_PROGRESS", mission_id=event["mission_id"],
+                      step_index=event["step_index"] + index, state=state["state"], at=state["updated"])
+        previous = run.payload.get("pi_progress")
+        if previous and previous["at"] >= result["at"]:
+            return
+        # A Pi segment is not the whole workflow. Never replay a stale WSL cursor.
+        run.payload = {**run.payload, "pi_progress": result, "recovery_blocked": True, "checkpoint": None}
+        run.current_step_index = result["step_index"]
+        run.events = [*(run.events or [])[-99:], result]
+        await db.commit()
 
 
 pi_sync = PiSync(ros2_runtime_service, mqtt_bridge)

@@ -34,17 +34,55 @@ if [ ! -f "$MAP_YAML" ]; then
 fi
 
 RSP_PID=""; BRIDGE_PID=""; FOXGLOVE_PID=""; LIDAR_PID=""; NAV2_PID=""; ZONE_PID=""; LOC_PID=""
+CLEANED_UP=0
+
+_stop_pid() {
+    local pid="$1" timeout_sec="${2:-3}" i=0 max_ticks
+    [ -n "$pid" ] || return 0
+    kill -0 "$pid" 2>/dev/null || return 0
+    kill -TERM "$pid" 2>/dev/null || true
+    max_ticks=$((timeout_sec * 10))
+    while [ "$i" -lt "$max_ticks" ] && kill -0 "$pid" 2>/dev/null; do
+        sleep 0.1
+        i=$((i + 1))
+    done
+    if kill -0 "$pid" 2>/dev/null; then
+        kill -KILL "$pid" 2>/dev/null || true
+    fi
+    wait "$pid" 2>/dev/null || true
+}
+
+_ports_busy() {
+    (echo >/dev/tcp/127.0.0.1/"$ROSBRIDGE_PORT") 2>/dev/null \
+      || (echo >/dev/tcp/127.0.0.1/"$FOXGLOVE_PORT") 2>/dev/null
+}
+
 stop_robot() {
-    for _ in 1 2 3; do
-        timeout 3 python3 "$SCRIPT_DIR/ros2_mqtt_cmd.py" || echo "MQTT stop failed" >&2
+    local attempt
+    for attempt in 1 2; do
+        timeout 2 python3 "$SCRIPT_DIR/ros2_mqtt_cmd.py" && return 0 || echo "MQTT stop failed" >&2
         sleep 0.1
     done
 }
+
 cleanup() {
-    kill $NAV2_PID 2>/dev/null || true
+    [ "$CLEANED_UP" = "1" ] && return 0
+    CLEANED_UP=1
+    trap - EXIT INT TERM
+    _stop_pid "$NAV2_PID" 3
     stop_robot
-    kill -INT $LOC_PID 2>/dev/null || true   # INT: manager luu vi tri cuoi truoc khi thoat
-    kill $RSP_PID $BRIDGE_PID $FOXGLOVE_PID $LIDAR_PID $ZONE_PID 2>/dev/null || true
+    if [ -n "$LOC_PID" ] && kill -0 "$LOC_PID" 2>/dev/null; then
+        # Background processes under nohup inherit SIG_IGN for SIGINT; send TERM fallback.
+        kill -INT "$LOC_PID" 2>/dev/null || true
+        _stop_pid "$LOC_PID" 2
+    fi
+    _stop_pid "$RSP_PID" 2
+    _stop_pid "$BRIDGE_PID" 2
+    _stop_pid "$FOXGLOVE_PID" 2
+    _stop_pid "$LIDAR_PID" 2
+    _stop_pid "$ZONE_PID" 2
+    pkill -P $$ 2>/dev/null || true
+    pkill -f '/[r]osapi/rosapi_node' 2>/dev/null || true
     stop_robot
 }
 
@@ -52,20 +90,28 @@ start_zone_filters() {
     local map_name="$(basename "${MAP_YAML%.yaml}")"
     local attempt probe
     for attempt in 1 2; do
+        pkill -f "[z]one_filters_launch.py" 2>/dev/null || true
+        pkill -f "[c]ostmap_filter_info_server" 2>/dev/null || true
+        pkill -f "[l]ifecycle_manager_costmap_filters" 2>/dev/null || true
         ros2 launch "$SCRIPT_DIR/nav2/zone_filters_launch.py" \
           map_name:="$map_name" use_sim_time:=False &
         ZONE_PID=$!
-        sleep 1
-        for probe in 1 2; do
+        sleep 1.5
+        for probe in $(seq 1 12); do
+            if ! kill -0 "$ZONE_PID" 2>/dev/null; then
+                break
+            fi
             if timeout 4s ros2 service call /lifecycle_manager_costmap_filters/is_active \
-                std_srvs/srv/Trigger '{}' | grep 'success=True' >/dev/null; then
+                std_srvs/srv/Trigger '{}' 2>/dev/null | grep 'success=True' >/dev/null; then
                 return 0
             fi
             sleep 0.5
         done
         echo "Zone filters chua active (lan $attempt): $map_name" >&2
-        kill -INT "$ZONE_PID" 2>/dev/null || true
-        wait "$ZONE_PID" 2>/dev/null || true
+        # Background & jobs under nohup ignore SIGINT (SigIgn); TERM avoids wait deadlock.
+        _stop_pid "$ZONE_PID" 3
+        pkill -9 -f "[z]one_filters_launch.py|[c]ostmap_filter_info_server|[l]ifecycle_manager_costmap_filters" 2>/dev/null || true
+        killall -9 map_server 2>/dev/null || true
         ZONE_PID=""
     done
     echo "ERROR: Khong khoi dong Navigation vi zone filters chua active." >&2
@@ -74,28 +120,47 @@ start_zone_filters() {
 trap cleanup EXIT INT TERM
 
 echo "=== [0/6] DON STACK MAPPING/NAVIGATION CU ==="
+# Terminate prior launcher scripts first so their cleanup traps cannot overlap this boot.
+for pid in $(pgrep -u "$UID" -f 'start_wsl_(navigation|slam)\.sh' 2>/dev/null || true); do
+    [ "$pid" = "$$" ] || _stop_pid "$pid" 2
+done
 pkill -f "[f]rontier_explorer.py" 2>/dev/null || true
 pkill -INT -f "[l]ocalization_manager.py" 2>/dev/null || true
+pkill -TERM -f "[l]ocalization_manager.py" 2>/dev/null || true
 pkill -f "[n]avigation_launch.py" 2>/dev/null || true
-stop_robot
 killall -q rosbridge_websocket foxglove_bridge async_slam_toolbox_node robot_state_publisher \
   map_server amcl controller_server planner_server behavior_server bt_navigator \
   waypoint_follower lifecycle_manager component_container_isolated 2>/dev/null || true
 pkill -f "[r]os2 launch rosbridge_server" 2>/dev/null || true
 # The Jazzy websocket executable is hosted by python3. Orphans otherwise
 # survive killall and each restart leaves another server retrying the same port.
-for pid in $(pgrep -u "$UID" -f '[/]rosbridge_server/rosbridge_websocket --ros-args'); do
+for pid in $(pgrep -u "$UID" -f '[/]rosbridge_server/rosbridge_websocket --ros-args' 2>/dev/null || true); do
     if grep -zFxq "ROSBRIDGE_PORT=$ROSBRIDGE_PORT" "/proc/$pid/environ" 2>/dev/null &&
        grep -zFxq "ROS_DOMAIN_ID=$ROS_DOMAIN_ID" "/proc/$pid/environ" 2>/dev/null; then
         kill "$pid" 2>/dev/null || true
     fi
 done
 pkill -f "[r]os2 launch foxglove_bridge" 2>/dev/null || true
+pkill -f '/[r]osapi/rosapi_node' 2>/dev/null || true
 pkill -f "lidar_ws_to_ros2.py" 2>/dev/null || true
 pkill -f "[z]one_filters_launch.py" 2>/dev/null || true
 pkill -f "costmap_filter_info_server" 2>/dev/null || true
 pkill -f "lifecycle_manager_costmap_filters" 2>/dev/null || true
-sleep 1
+pkill -f "_ros2_daemon" 2>/dev/null || true
+sleep 0.8
+# Escalate to SIGKILL for wedged C++/DDS nodes (e.g. lifecycle_manager) and clear stale SHM locks.
+killall -9 rosbridge_websocket foxglove_bridge async_slam_toolbox_node robot_state_publisher \
+  map_server amcl controller_server planner_server behavior_server bt_navigator \
+  waypoint_follower lifecycle_manager component_container_isolated 2>/dev/null || true
+pkill -9 -f '[f]rontier_explorer.py|[l]ocalization_manager.py|[n]avigation_launch.py|[z]one_filters_launch.py|[l]idar_ws_to_ros2.py|[c]ostmap_filter_info_server|[l]ifecycle_manager_costmap_filters|/[r]os2 launch (rosbridge_server|foxglove_bridge)|/[r]osapi/rosapi_node|/[r]osbridge_websocket|_ros2_daemon' 2>/dev/null || true
+fuser -k -9 "${ROSBRIDGE_PORT}/tcp" "${FOXGLOVE_PORT}/tcp" 2>/dev/null || true
+rm -f /dev/shm/fastrtps_* /dev/shm/sem.fastrtps_* 2>/dev/null || true
+for _wait_port in $(seq 1 30); do
+    _ports_busy || break
+    sleep 0.1
+done
+stop_robot || true
+sleep 0.3
 
 echo "=== NAP VUNG CAM VA VUNG GIAM TOC ==="
 # Chờ các mask server active trước khi mở Navigation. Thử lại nếu DDS
@@ -163,6 +228,10 @@ ros2 launch "$SCRIPT_DIR/nav2/navigation_launch.py" \
   use_sim_time:=False \
   autostart:=True &
 NAV2_PID=$!
+
+if [ -n "${HCROBOT_READY_TOKEN:-}" ]; then
+    printf '%s' "$HCROBOT_READY_TOKEN" > /tmp/hcrobot-runtime-ready
+fi
 
 echo "=== [6/6] NAVIGATION READY ==="
 echo " Static map: $MAP_YAML"

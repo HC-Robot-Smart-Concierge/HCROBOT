@@ -139,7 +139,7 @@ export const HistoryPage = ({ currentUser, onNotify = () => {} }) => {
   );
 
   return (
-    <div className="staff-page-body flex-1 overflow-y-auto custom-scrollbar p-4 md:p-8 bg-[#FCFAF4] font-sans select-none">
+    <div className="staff-page-body flex-1 overflow-y-auto custom-scrollbar p-4 md:p-8 bg-white font-sans select-none">
       <div className="staff-page-container max-w-7xl mx-auto space-y-6">
         {/* Title Header */}
         <StaffPageHeader>

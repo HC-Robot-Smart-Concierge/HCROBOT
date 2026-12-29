@@ -20,10 +20,10 @@ import { useLanguage } from '../../context/LanguageContext';
 
 export const AuroraSidebar = ({
   activeMenu = 'Dashboard',
-  onSelectMenu = () => {},
+  onSelectMenu = () => { },
   currentUser = { name: 'Elena Rossi', role: 'Online', avatar: null },
-  onLogout = () => {},
-  onBackToHome = () => {},
+  onLogout = () => { },
+  onBackToHome = () => { },
   referenceLayout = false,
   unreadNotifCount = 0,
   activeView = '',
@@ -74,32 +74,31 @@ export const AuroraSidebar = ({
 
   const staffNavItems = isConcierge
     ? [
-        { id: 'LiveCalls', label: 'Live Call Center', icon: PhoneCall },
-        { id: 'Recordings', label: 'Call Recordings', icon: Film },
-        { id: 'Taxi', label: 'Taxi Dispatch', icon: Car },
-        { id: 'Feedback', label: 'Guest Feedback', icon: Star },
-        { id: 'EmotionAlerts', label: 'Unhappy Guests', icon: AlertTriangle },
-        { id: 'Requests', label: t('menuRequests'), icon: Inbox },
-        ...(isKitchen ? [{ id: 'KitchenMenu', label: t('menuKitchenMenu'), icon: UtensilsCrossed }] : []),
-        ...(isRoomService ? [{ id: 'RoomServiceMenu', label: t('menuRoomServiceMenu'), icon: ConciergeBell }] : []),
-        { id: 'History', label: t('menuHistory'), icon: History },
-        { id: 'Notifications', label: t('menuNotifications'), icon: Bell },
-      ]
+      { id: 'LiveCalls', label: 'Live Call Center', icon: PhoneCall },
+      { id: 'Recordings', label: 'Call Recordings', icon: Film },
+      { id: 'Taxi', label: 'Taxi Dispatch', icon: Car },
+      { id: 'Feedback', label: 'Guest Feedback', icon: Star },
+      { id: 'EmotionAlerts', label: 'Unhappy Guests', icon: AlertTriangle },
+      { id: 'Requests', label: t('menuRequests'), icon: Inbox },
+      ...(isKitchen ? [{ id: 'KitchenMenu', label: t('menuKitchenMenu'), icon: UtensilsCrossed }] : []),
+      ...(isRoomService ? [{ id: 'RoomServiceMenu', label: t('menuRoomServiceMenu'), icon: ConciergeBell }] : []),
+      { id: 'History', label: t('menuHistory'), icon: History },
+      { id: 'Notifications', label: t('menuNotifications'), icon: Bell },
+    ]
     : [
-        { id: 'Dashboard', label: t('menuDashboard'), icon: LayoutDashboard },
-        { id: 'Requests', label: t('menuRequests'), icon: Inbox },
-        ...(isKitchen ? [{ id: 'KitchenMenu', label: t('menuKitchenMenu'), icon: UtensilsCrossed }] : []),
-        ...(isRoomService ? [{ id: 'RoomServiceMenu', label: t('menuRoomServiceMenu'), icon: ConciergeBell }] : []),
-        { id: 'Notifications', label: t('menuNotifications'), icon: Bell },
-      ];
+      { id: 'Dashboard', label: t('menuDashboard'), icon: LayoutDashboard },
+      { id: 'Requests', label: t('menuRequests'), icon: Inbox },
+      ...(isKitchen ? [{ id: 'KitchenMenu', label: t('menuKitchenMenu'), icon: UtensilsCrossed }] : []),
+      ...(isRoomService ? [{ id: 'RoomServiceMenu', label: t('menuRoomServiceMenu'), icon: ConciergeBell }] : []),
+      { id: 'Notifications', label: t('menuNotifications'), icon: Bell },
+    ];
 
   return (
     <aside
-      className={`h-full border-r hidden md:flex flex-col justify-between select-none shrink-0 font-sans ${
-        referenceLayout
-          ? 'w-[240px] bg-white border-[#E8DCC6] px-[19px] py-5'
-          : 'w-64 bg-[#FAF6EB] border-[#E0D0B4] p-5'
-      }`}
+      className={`h-full border-r hidden md:flex flex-col justify-between select-none shrink-0 font-sans ${referenceLayout
+        ? 'w-[240px] bg-white border-[#E8DCC6] px-[19px] py-5'
+        : 'w-64 bg-white border-[#E0D0B4] p-5'
+        }`}
     >
       {/* Top Branding & Menu */}
       <div className={`flex flex-col ${referenceLayout ? 'space-y-[48px]' : 'space-y-6'}`}>
@@ -142,32 +141,27 @@ export const AuroraSidebar = ({
                 )}
                 <button
                   onClick={() => onSelectMenu(item.id)}
-                  className={`flex items-center justify-between transition-all text-left ${
-                    referenceLayout
-                      ? `h-10 px-3 rounded-[10px] text-[14px] font-normal ${
-                          isActive ? 'bg-[#3F3F46] text-white' : 'text-[#555] hover:bg-[#F7F3EA]'
-                        }`
-                      : `px-3.5 py-2.5 rounded-full text-xs font-semibold ${
-                          isActive
-                            ? 'bg-[#3F3F46] text-white shadow-sm'
-                            : 'text-[#3A3D36] hover:bg-[#F2ECE1] hover:text-[#252823]'
-                        }`
-                  }`}
+                  className={`flex items-center justify-between transition-all text-left ${referenceLayout
+                    ? `h-10 px-3 rounded-[10px] text-[14px] font-normal ${isActive ? 'bg-[#3F3F46] text-white' : 'text-[#555] hover:bg-[#F7F3EA]'
+                    }`
+                    : `px-3.5 py-2.5 rounded-full text-xs font-semibold ${isActive
+                      ? 'bg-[#3F3F46] text-white shadow-sm'
+                      : 'text-[#3A3D36] hover:bg-[#F2ECE1] hover:text-[#252823]'
+                    }`
+                    }`}
                 >
                   <div className="flex items-center gap-3">
                     <Icon
-                      className={`${referenceLayout ? 'w-[18px] h-[18px]' : 'w-4 h-4'} ${
-                        isActive ? 'text-white' : 'text-[#4E4A42]'
-                      }`}
+                      className={`${referenceLayout ? 'w-[18px] h-[18px]' : 'w-4 h-4'} ${isActive ? 'text-white' : 'text-[#4E4A42]'
+                        }`}
                       strokeWidth={referenceLayout ? 1.8 : 2}
                     />
                     <span>{item.label}</span>
                   </div>
 
                   {item.id === 'Notifications' && unreadNotifCount > 0 && (
-                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                      isActive ? 'bg-red-500 text-white' : 'bg-red-100 text-red-700'
-                    }`}>
+                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${isActive ? 'bg-red-500 text-white' : 'bg-red-100 text-red-700'
+                      }`}>
                       {unreadNotifCount}
                     </span>
                   )}

@@ -19,7 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import { RoomPinModal } from './RoomPinModal';
-import { useGuestCatalog, useCatalogCategories, catalogMessage } from '../../hooks/useGuestServiceOptions';
+import { useGuestServiceOptions } from '../../hooks/useGuestServiceOptions';
 import { RoomPickerModal } from './RoomPickerModal';
 import { createBellRequest, fetchRoomBellStatus } from '../../services/operationsApi';
 
@@ -37,6 +37,16 @@ const GROUPS = [
   { id: 'room_move', nameVi: 'Chuyển Phòng', nameEn: 'Room Move', icon: DoorOpen },
   { id: 'lost_found', nameVi: 'Đồ Thất Lạc', nameEn: 'Lost & Found', icon: Search },
 ];
+
+const DEFAULT_LOST_FOUND_OPTION = {
+  key: 'lost_found',
+  group: 'lost_found',
+  icon: Search,
+  nameVi: 'Báo đồ / hành lý thất lạc',
+  nameEn: 'Report lost luggage / item',
+  descVi: 'Báo mất hoặc để quên hành lý, đồ cá nhân để nhân viên Hành lý kiểm tra và tìm giúp.',
+  descEn: 'Report missing luggage or personal items so our Bell team can search and return them.',
+};
 
 const LOST_ITEM_OPTIONS = [
   { id: 'suitcase', vi: 'Vali / Hành lý', en: 'Suitcase / Luggage' },
@@ -130,21 +140,20 @@ export const RobotBellmanMenuScreen = ({
   // Follow the guest conversation, independently of the staff portal language.
   const isEn = language === 'English' || language === 'EN';
 
-  const catalog = useGuestCatalog('bell');
-  const groups = useCatalogCategories(catalog.items, GROUPS, Luggage);
+  const catalog = useGuestServiceOptions('bell');
   const serviceOptions = useMemo(() => {
-    const mapped = catalog.items.map((row) => ({
+    const mapped = catalog.map((row) => ({
       key: row.code, group: row.category, icon: SERVICE_ICONS[row.code] ?? Luggage,
       nameVi: row.name_vi, nameEn: row.name_en, descVi: row.description_vi, descEn: row.description_en,
     }));
+    if (!mapped.some((item) => item.key === 'lost_found' || item.group === 'lost_found')) {
+      mapped.push(DEFAULT_LOST_FOUND_OPTION);
+    }
     return mapped;
-  }, [catalog.items]);
+  }, [catalog]);
   const [activeGroup, setActiveGroup] = useState(
     initialPrefill?.group || (initialPrefill?.service_key === 'lost_found' ? 'lost_found' : GROUPS[0].id)
   );
-  useEffect(() => {
-    if (groups.length && !groups.some(({ id }) => id === activeGroup)) setActiveGroup(groups[0].id);
-  }, [activeGroup, groups]);
   const [selected, setSelected] = useState(null);
   const [bagCount, setBagCount] = useState('1');
   const [timePref, setTimePref] = useState('now');
@@ -190,8 +199,7 @@ export const RobotBellmanMenuScreen = ({
   useEffect(() => {
     if (!initialPrefill || prefillAppliedRef.current) return;
     if (initialPrefill.group === 'lost_found' || initialPrefill.service_key === 'lost_found') {
-      const lfOption = serviceOptions.find((s) => s.key === 'lost_found' || s.group === 'lost_found');
-      if (!lfOption) return;
+      const lfOption = serviceOptions.find((s) => s.key === 'lost_found' || s.group === 'lost_found') || DEFAULT_LOST_FOUND_OPTION;
       prefillAppliedRef.current = true;
       setActiveGroup('lost_found');
       setSelected(lfOption);
@@ -437,7 +445,7 @@ export const RobotBellmanMenuScreen = ({
         </div>
 
         <nav className="flex-1 overflow-y-auto p-2 space-y-1.5 custom-scrollbar">
-          {groups.map((group) => {
+          {GROUPS.map((group) => {
             const GroupIcon = group.icon;
             const isActive = activeGroup === group.id;
             return (
@@ -494,7 +502,7 @@ export const RobotBellmanMenuScreen = ({
         >
           <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-3 pb-8">
             {!services.length && <p className="col-span-full p-6 text-center text-xs text-stone-600">
-              {catalogMessage(catalog, isEn)}
+              {isEn ? 'No services are available in this group right now.' : 'Nhóm này hiện chưa có dịch vụ để chọn.'}
             </p>}
             {services.map((service) => {
               const ServiceIcon = service.icon;

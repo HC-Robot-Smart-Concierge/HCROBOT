@@ -659,7 +659,7 @@ export const MyTasksPage = ({ currentUser, onNotify = () => {}, onNavigate = () 
 
 
   return (
-    <div className="staff-page-body flex-1 overflow-y-auto custom-scrollbar p-4 md:p-8 bg-[#FCFAF4] font-sans">
+    <div className="staff-page-body flex-1 overflow-y-auto custom-scrollbar p-4 md:p-8 bg-white font-sans">
       <div className="staff-page-container max-w-7xl mx-auto space-y-6">
         {/* Header */}
         <StaffPageHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">

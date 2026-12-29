@@ -3691,7 +3691,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
           </PhysicalMapPopup>
         )}
         {/* Map canvas */}
-        <div className={`pm-stage flex-1 min-w-0 relative flex flex-col items-center p-3 overflow-hidden select-none ${mapSchematic ? 'bg-[#FAF6EB]' : 'bg-slate-950 text-slate-100'}`}>
+        <div className={`pm-stage flex-1 min-w-0 relative flex flex-col items-center p-3 overflow-hidden select-none ${mapSchematic ? 'bg-white' : 'bg-slate-950 text-slate-100'}`}>
           <PhysicalMapToolbar
             vi={vi} name={mapConfig.name || mapConfig.mapId} robotId={selectedRobotId}
             connection={connection} networkOpen={networkOpen} networkTrigger={networkTrigger}

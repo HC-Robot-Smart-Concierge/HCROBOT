@@ -23,15 +23,19 @@ if { [ "$MODE" = "mapping" ] || [ "$MODE" = "MAPPING" ]; } \
     MAPPING_RUNNING=true
 fi
 
+port_open() {
+    timeout 1 bash -c "echo >/dev/tcp/127.0.0.1/$1" 2>/dev/null
+}
+
 if [ "$MAPPING_RUNNING" = true ]; then
     echo "MAPPING dang chay: giu nguyen pose graph va occupancy map hien tai."
 
-    if ! (echo >/dev/tcp/127.0.0.1/"$ROSBRIDGE_PORT") 2>/dev/null; then
+    if ! port_open "$ROSBRIDGE_PORT"; then
         pkill -f '[r]os2 launch rosbridge_server' 2>/dev/null || true
         nohup ros2 launch rosbridge_server rosbridge_websocket_launch.xml \
           port:="$ROSBRIDGE_PORT" >/tmp/hcrobot-rosbridge.log 2>&1 &
     fi
-    if ! (echo >/dev/tcp/127.0.0.1/"$FOXGLOVE_PORT") 2>/dev/null; then
+    if ! port_open "$FOXGLOVE_PORT"; then
         pkill -f '[r]os2 launch foxglove_bridge' 2>/dev/null || true
         nohup ros2 launch foxglove_bridge foxglove_bridge_launch.xml \
           port:="$FOXGLOVE_PORT" address:=0.0.0.0 use_sim_time:=False \
@@ -52,14 +56,13 @@ else
 fi
 
 echo "Dang cho Rosbridge :$ROSBRIDGE_PORT va Foxglove :$FOXGLOVE_PORT..."
-for _attempt in $(seq 1 30); do
-    if (echo >/dev/tcp/127.0.0.1/"$ROSBRIDGE_PORT") 2>/dev/null \
-      && (echo >/dev/tcp/127.0.0.1/"$FOXGLOVE_PORT") 2>/dev/null; then
+for _attempt in $(seq 1 45); do
+    if port_open "$ROSBRIDGE_PORT" && port_open "$FOXGLOVE_PORT"; then
         echo "READY: rosbridge=ws://127.0.0.1:$ROSBRIDGE_PORT foxglove=ws://127.0.0.1:$FOXGLOVE_PORT"
         exit 0
     fi
     sleep 1
 done
 
-echo "ERROR: ROS 2/Foxglove khong san sang sau 30 giay." >&2
+echo "ERROR: ROS 2/Foxglove khong san sang sau 45 giay." >&2
 exit 1

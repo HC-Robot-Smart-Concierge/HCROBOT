@@ -384,14 +384,26 @@ async def list_saved_maps(repo: MapRepository = Depends(get_map_repository)):
             except Exception:
                 maps.append({"map_id": mid, "name": mid, "floor": "Sảnh Tầng 1"})
 
-    cloud_maps = {item["map_id"]: item for item in await _cloud_layouts(repo)}
+    cloud_by_key = {item["map_id"].casefold(): item for item in await _cloud_layouts(repo)}
     local_ids = {str(item["map_id"]).casefold() for item in maps}
     for item in maps:
-        if cloud := cloud_maps.pop(item["map_id"], None):
+        cloud = cloud_by_key.pop(str(item["map_id"]).casefold(), None)
+        item["has_local"] = True
+        item["has_cloud"] = cloud is not None
+        item["storage_scope"] = "BOTH" if cloud is not None else "LOCAL"
+        if cloud is not None:
             item["cloud_version"] = cloud["version"]
     maps.extend(
-        {**item, "source": "CLOUD", "cloud_version": item["version"], "created_at": item.get("updated_at")}
-        for item in cloud_maps.values() if item["map_id"].casefold() not in local_ids
+        {
+            **item,
+            "source": "CLOUD",
+            "cloud_version": item["version"],
+            "has_local": False,
+            "has_cloud": True,
+            "storage_scope": "CLOUD",
+            "created_at": item.get("updated_at"),
+        }
+        for item in cloud_by_key.values() if item["map_id"].casefold() not in local_ids
     )
     return {
         "status": "SUCCESS",
@@ -439,6 +451,47 @@ def _read_map_layout(yaml_path: str) -> Optional[dict]:
     }
 
 
+def _merge_layout_sources(local_layouts: list[dict], cloud_layouts: list[dict], prefer_cloud: bool) -> list[dict]:
+    """Attach has_local/has_cloud/storage_scope using case-insensitive map_id matching."""
+    local_ids = {entry["map_id"].casefold() for entry in local_layouts}
+    cloud_by_key = {entry["map_id"].casefold(): entry for entry in cloud_layouts}
+    if prefer_cloud:
+        merged = [
+            {**entry, "has_local": True, "has_cloud": False, "storage_scope": "LOCAL"}
+            for entry in local_layouts if entry["map_id"].casefold() not in cloud_by_key
+        ]
+        merged.extend(
+            {
+                **entry,
+                "has_local": (in_local := entry["map_id"].casefold() in local_ids),
+                "has_cloud": True,
+                "storage_scope": "BOTH" if in_local else "CLOUD",
+            }
+            for entry in cloud_layouts
+        )
+        return merged
+
+    merged = []
+    for entry in local_layouts:
+        row = cloud_by_key.pop(entry["map_id"].casefold(), None)
+        if row is not None:
+            merged.append({
+                **entry,
+                "version": row["version"],
+                "updated_at": row.get("updated_at") or entry.get("updated_at"),
+                "has_local": True,
+                "has_cloud": True,
+                "storage_scope": "BOTH",
+            })
+        else:
+            merged.append({**entry, "has_local": True, "has_cloud": False, "storage_scope": "LOCAL"})
+    merged.extend(
+        {**entry, "has_local": False, "has_cloud": True, "storage_scope": "CLOUD"}
+        for entry in cloud_by_key.values() if entry["map_id"].casefold() not in local_ids
+    )
+    return merged
+
+
 @router.get("/layouts", summary="Danh sách map SLAM (.yaml + .pgm) để chọn trong Khu vực của robot", dependencies=[Depends(require_admin)])
 async def list_map_layouts(repo: MapRepository = Depends(get_map_repository)):
     maps_dir = get_robot_maps_dir()
@@ -451,18 +504,7 @@ async def list_map_layouts(repo: MapRepository = Depends(get_map_repository)):
                 if info:
                     layouts.append(info)
     cloud = await _cloud_layouts(repo)
-    published = {entry["map_id"]: entry for entry in cloud}
-    if settings.SUPABASE_STORAGE_KEY:
-        cloud_ids = {entry["map_id"].casefold() for entry in cloud}
-        layouts = [entry for entry in layouts if entry["map_id"].casefold() not in cloud_ids] + cloud
-    else:
-        for entry in layouts:
-            if row := published.pop(entry["map_id"], None):
-                entry["version"] = row["version"]
-                if row.get("updated_at"):
-                    entry["updated_at"] = row["updated_at"]
-        local_ids = {entry["map_id"].casefold() for entry in layouts}
-        layouts.extend(entry for entry in published.values() if entry["map_id"].casefold() not in local_ids)
+    layouts = _merge_layout_sources(layouts, cloud, prefer_cloud=bool(settings.SUPABASE_STORAGE_KEY))
     layouts.sort(
         key=lambda entry: (
             -_layout_sort_timestamp(entry),
@@ -538,8 +580,9 @@ async def get_map_layout_image(map_name: str, repo: MapRepository = Depends(get_
 
 
 def _image_used_by_another_map(path: Path, map_name: str) -> bool:
+    name_key = map_name.casefold()
     for sibling in path.parent.glob("*.yaml"):
-        if sibling.stem == map_name:
+        if sibling.stem.casefold() == name_key:
             continue
         try:
             metadata = yaml.safe_load(sibling.read_text(encoding="utf-8"))
@@ -595,10 +638,10 @@ async def _delete_saved_map(map_name: str, include_cloud: bool, cloud_version: i
 
     robot_maps = Path(get_robot_maps_dir())
     folders = {robot_maps, Path(get_static_maps_dir()), Path(MAPS_DIR), robot_maps / "keepout", robot_maps / "speed"}
-    filenames = {f"{safe_name}{ext}" for ext in (".pgm", ".json", ".yaml")}
+    filenames = {f"{safe_name}{ext}".casefold() for ext in (".pgm", ".json", ".yaml")}
     # Keep list entries available for a retry if an image cannot be removed.
     paths = sorted(
-        (path for folder in folders if folder.is_dir() for path in folder.iterdir() if path.name in filenames),
+        (path for folder in folders if folder.is_dir() for path in folder.iterdir() if path.name.casefold() in filenames),
         key=lambda path: (path.suffix != ".pgm", path.suffix),
     )
     deleted = False

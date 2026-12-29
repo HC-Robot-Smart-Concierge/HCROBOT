@@ -13,7 +13,7 @@ from urllib.parse import quote, urlsplit
 
 import httpx
 import yaml
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -158,10 +158,25 @@ async def publish_map(client: httpx.AsyncClient, yaml_path: Path, layout: dict, 
     return version
 
 
+async def _find_published_map(session: AsyncSession, map_id: str) -> SavedPhysicalMap | None:
+    row = await session.get(SavedPhysicalMap, map_id)
+    if row is not None:
+        return row
+    matches = (
+        await session.scalars(
+            select(SavedPhysicalMap).where(func.lower(SavedPhysicalMap.id) == map_id.lower())
+        )
+    ).all()
+    if len(matches) == 1:
+        await lock_map_names(session, matches[0].id)
+        return matches[0]
+    return None
+
+
 async def delete_published_map(map_id: str, expected_version: int | None = None) -> bool:
     async with AsyncSessionLocal.begin() as session:
         await lock_map_names(session, map_id)
-        row = await session.get(SavedPhysicalMap, map_id)
+        row = await _find_published_map(session, map_id)
         if row is None:
             return False
         if expected_version is not None and row.version != expected_version:

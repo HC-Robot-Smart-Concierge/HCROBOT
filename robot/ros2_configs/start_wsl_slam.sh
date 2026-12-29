@@ -116,12 +116,14 @@ pkill -f "[r]os2 launch rosbridge_server" 2>/dev/null || true
 kill_python_ros_node '[/]rosbridge_server/rosbridge_websocket --ros-args' 1
 kill_python_ros_node '[/]rosapi/rosapi_node --ros-args' 0
 pkill -f "[r]os2 launch foxglove_bridge" 2>/dev/null || true
+pkill -f '/[r]osapi/rosapi_node' 2>/dev/null || true
 pkill -f "lidar_ws_to_ros2.py" 2>/dev/null || true
 pkill -f "static_transform_publisher" 2>/dev/null || true
 pkill -f "async_slam_toolbox_node" 2>/dev/null || true
 pkill -f "frontier_explorer.py" 2>/dev/null || true
 # Gac cong dinh vi cua che do Navigation con sot se HUY moi goal cua bo tu quet => tat.
 pkill -INT -f "[l]ocalization_manager.py" 2>/dev/null || true
+pkill -TERM -f "[l]ocalization_manager.py" 2>/dev/null || true
 pkill -f "[n]avigation_launch.py" 2>/dev/null || true
 pkill -f "[z]one_filters_launch.py" 2>/dev/null || true
 pkill -f "costmap_filter_info_server" 2>/dev/null || true
@@ -149,6 +151,10 @@ ros2 launch foxglove_bridge foxglove_bridge_launch.xml \
   port:="$FOXGLOVE_PORT" address:=0.0.0.0 use_sim_time:=False &
 FOXGLOVE_PID=$!
 sleep 2
+
+if [ -n "${HCROBOT_READY_TOKEN:-}" ]; then
+  printf '%s' "$HCROBOT_READY_TOKEN" > /tmp/hcrobot-runtime-ready
+fi
 
 echo "=== [4/5] KHOI DONG LIDAR BRIDGE (Pi 5 WS -> ROS 2 /scan & TF) ==="
 HCROBOT_MODE=MAPPING \
@@ -292,9 +298,10 @@ stop_robot() {
   done
 }
 cleanup() {
-  kill $EXPLORE_PID $NAV_PID 2>/dev/null || true
+  kill -TERM $EXPLORE_PID $NAV_PID 2>/dev/null || true
   stop_robot
-  kill $RSP_PID $BRIDGE_PID $FOXGLOVE_PID $LIDAR_PID $SLAM_PID 2>/dev/null || true
+  kill -TERM $RSP_PID $BRIDGE_PID $FOXGLOVE_PID $LIDAR_PID $SLAM_PID 2>/dev/null || true
+  pkill -f '/[r]osapi/rosapi_node' 2>/dev/null || true
   stop_robot
 }
 trap cleanup EXIT INT TERM

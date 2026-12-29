@@ -1,10 +1,69 @@
 import { describe, expect, it, vi } from 'vitest';
+import { createElement } from 'react';
+import { act, create } from 'react-test-renderer';
 import {
+  escortIntent,
+  guidanceLookup,
+  useRobotEscort,
   escortReplyIntent,
   interpretEscortTurn,
   resolveEscortSpeechLines,
   shouldAnnounceEscortStatus,
 } from './useRobotEscort';
+
+describe('automatic guidance on the active robot map', () => {
+  it.each([
+    ['Nhà vệ sinh ở đâu?', 'nha ve sinh'],
+    ['Thang máy ở đâu?', 'thang may'],
+    ['Thang máy', 'thang may'],
+    ['Nhà vệ sinh', 'nha ve sinh'],
+    ['Đưa tôi tới thang máy A', 'thang may a'],
+    ['Tôi muốn đến nhà hàng', 'nha hang'],
+    ['Sofa ở đâu?', 'sofa'],
+  ])('looks up %s without forcing the ground floor', (query, destination) => {
+    expect(guidanceLookup(escortIntent(query))).toEqual({ destination });
+  });
+
+  it('respects explicit map requests and ordinary destination floors', () => {
+    expect(guidanceLookup(escortIntent('Dẫn tôi tới thang máy A'), { name: 'Thang máy' }, true)).toBeNull();
+    expect(guidanceLookup(escortIntent('Cho xem bản đồ đến nhà hàng'), { name: 'Nhà hàng' }, true)).toBeNull();
+    expect(guidanceLookup(escortIntent('Dẫn tôi đến nhà hàng tầng 3'))).toEqual({ destination: 'nha hang', floor: 3 });
+  });
+
+  it.each([
+    ['CONFIRM', 'confirm'],
+    ['NO_MATCH', 'request'],
+    ['UNAVAILABLE', 'request'],
+    ['AMBIGUOUS', 'destination'],
+  ])('handles %s without starting the motors', async (status, stage) => {
+    const fetch = vi.fn(async () => ({ ok: true, json: async () => ({
+      status, confirmation: 'test', name: 'Sofa', names: ['Sofa A', 'Sofa B'],
+    }) }));
+    vi.stubGlobal('fetch', fetch);
+    vi.stubGlobal('window', new EventTarget());
+    let escort, view, result;
+    function Kiosk() {
+      escort = useRobotEscort(true, 'test', vi.fn(), vi.fn(), 'test-map');
+      return null;
+    }
+    try {
+      await act(async () => { view = create(createElement(Kiosk)); });
+      const text = 'Sofa ở đâu?';
+      const intent = escortIntent(text);
+      await act(async () => {
+        result = await escort.consume(text, { intent, destinationLookup: guidanceLookup(intent), en: false });
+      });
+      expect(fetch).toHaveBeenCalledTimes(1);
+      expect(fetch.mock.calls[0][0]).toMatch(/\/resolve$/);
+      expect(escort.context().stage).toBe(stage);
+      if (stage === 'request') expect(result).toBeNull();
+      else expect(result.listen).toBe(true);
+    } finally {
+      act(() => view?.unmount());
+      vi.unstubAllGlobals();
+    }
+  });
+});
 
 describe('guest escort conversation', () => {
   it.each(['Mình đi thôi', 'Ok em', 'Ừ', 'Đúng rồi ạ', 'Đi luôn đi nhé', 'Go ahead', 'Yes please'])(

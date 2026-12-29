@@ -200,6 +200,7 @@ class Ros2RuntimeService:
         self._launcher: Optional[subprocess.Popen] = None
         # (tien trinh, time.monotonic() luc bam) cua lan bat tu quet gan nhat - chan bam trung
         self._explore_launch: Optional[tuple[subprocess.Popen, float]] = None
+        self._nav_launch: Optional[tuple[subprocess.Popen, str, float]] = None
         self._last_mode = "OFFLINE"
         self._last_map: Optional[str] = None
         self._active_log_paths: Optional[tuple[Path, Path]] = None
@@ -298,6 +299,8 @@ class Ros2RuntimeService:
 
         with self._lock:
             self._explore_launch = None  # script moi (map/nav/quet) thay the phien tu quet cu
+            if script_name != "start_wsl_foxglove.sh":
+                self._nav_launch = None
             stdout_handle = open(stdout_path, "a", encoding="utf-8")
             stderr_handle = open(stderr_path, "a", encoding="utf-8")
             try:
@@ -590,10 +593,19 @@ class Ros2RuntimeService:
         return {**self.write_keepout_mask(raw_name, zones), **self.write_speed_mask(raw_name, zones)}
 
     def _active_navigation_yaml(self) -> Optional[str]:
+        cmd = (
+            "export ROS_DOMAIN_ID=0; source /opt/ros/jazzy/setup.bash; "
+            "val=$(timeout 6 ros2 param get --no-daemon /map_server yaml_filename 2>/dev/null "
+            "| sed -n 's/^String value is: //p' | head -n 1); "
+            "if [ -n \"$val\" ]; then printf 'String value is: %s\\n' \"$val\"; exit 0; fi; "
+            "nav_pid=$(pgrep -f '[n]avigation_launch\\.py' | head -n 1); "
+            "if [ -n \"$nav_pid\" ] && [ -r \"/proc/$nav_pid/cmdline\" ]; then "
+            "val=$(tr '\\0' '\\n' < \"/proc/$nav_pid/cmdline\" | sed -n 's/^map:=//p' | head -n 1); "
+            "if [ -n \"$val\" ]; then printf 'String value is: %s\\n' \"$val\"; fi; fi"
+        )
         try:
             result = subprocess.run(
-                ["wsl.exe", "-d", self.distro, "--", "bash", "-lc",
-                 "source /opt/ros/jazzy/setup.bash; timeout 6 ros2 param get --no-daemon /map_server yaml_filename"],
+                ["wsl.exe", "-d", self.distro, "--exec", "bash", "-lc", cmd],
                 capture_output=True, text=True, timeout=8, creationflags=self._creation_flags,
             )
         except (OSError, subprocess.TimeoutExpired):
@@ -650,7 +662,21 @@ class Ros2RuntimeService:
         if zones is not None:
             self.write_zone_masks(safe_name, zones)
 
-        env = {"PI5_IP": pi_ip or os.environ["PI5_IP"]} if pi_ip or os.getenv("PI5_IP") else None
+        nav_launch = self._nav_launch
+        if nav_launch is not None:
+            proc, launching_map, started_at = nav_launch
+            if proc.poll() is None and launching_map == safe_name and time.monotonic() - started_at < 20.0:
+                return {
+                    "status": "STARTING",
+                    "mode": "NAVIGATION",
+                    "map_name": safe_name,
+                    "pid": int(proc.pid),
+                    "message": f"Đang khởi động static map '{safe_name}', chờ hệ thống sẵn sàng.",
+                }
+
+        env = {"HCROBOT_KEEP_ALIVE": "1"}
+        if pi_ip or os.getenv("PI5_IP"):
+            env["PI5_IP"] = pi_ip or os.environ["PI5_IP"]
         pid = self._spawn(
             "start_wsl_foxglove.sh",
             "navigation",
@@ -658,6 +684,8 @@ class Ros2RuntimeService:
             log_prefix="foxglove-navigation-web",
             env=env,
         )
+        if self._launcher is not None:
+            self._nav_launch = (self._launcher, safe_name, time.monotonic())
         self._last_mode = "NAVIGATION"
         self._last_map = safe_name
         return {

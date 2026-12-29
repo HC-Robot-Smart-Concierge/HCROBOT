@@ -1121,6 +1121,11 @@ export const fetchAdminConversationDetail = async (sessionId) => {
               return `${protocol}//${window.location.host}${BASE_URL}/robot/ssh/ws?${params.toString()}`;
             };
 
+            export const closeRobotSsh = (robotId) => requestRobotJson(
+              `${BASE_URL}/robot/ssh/session?robot_id=${encodeURIComponent(robotId)}`,
+              { method: 'DELETE', signal: AbortSignal.timeout(8000) },
+            );
+
             export const fetchRobotSshStatus = async (robotId = 'RC-001') => {
               return await requestRobotJson(`${BASE_URL}/robot/ssh/status?robot_id=${encodeURIComponent(robotId)}`);
             };

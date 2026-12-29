@@ -6,21 +6,25 @@ import { EscortConfirmation } from './EscortConfirmation';
 
 describe('escort confirmation', () => {
   it.each([
-    [false, 'nhà vệ sinh', 'Xác nhận', 'Hủy',
+    [false, 'nhà vệ sinh', ['Xác nhận', 'Đúng rồi ạ'], ['Hủy', 'Thôi'],
       'Quý khách muốn em dẫn đến nhà vệ sinh phải không ạ? Vui lòng nói “xác nhận” để bắt đầu hoặc “hủy” để kết thúc.'],
-    [true, 'the restroom', 'Confirm', 'Cancel',
+    [true, 'the restroom', ['Confirm', 'Yes'], ['Cancel', 'No thanks'],
       'Would you like me to take you to the restroom? Please say “confirm” to start or “cancel” to finish.'],
-  ])('matches the spoken prompt and both touch replies for %s / %s', async (en, destination, confirm, cancel, message) => {
+  ])('uses voice confirmation without touch buttons for %s / %s', async (en, destination, confirms, cancels, message) => {
     expect(escortConfirmationPrompt({ en, name: destination })).toEqual({
       message, listen: true, activity: 'GUIDANCE_CONFIRMATION',
     });
     const html = renderToStaticMarkup(createElement(EscortConfirmation, { en, destination, listening: true }));
     expect(html).toContain(destination);
-    expect(html.match(/<button /g)).toHaveLength(2);
+    expect(html).not.toContain('<button');
+    expect(html).toContain(en ? 'Please say “confirm” to start or “cancel” to finish.' : 'Vui lòng nói “xác nhận” để bắt đầu hoặc “hủy” để kết thúc.');
+    expect(html).not.toContain(en ? 'Tap a button' : 'Chạm một nút');
     const classify = vi.fn();
-    for (const [label, reply] of [[confirm, 'confirm'], [cancel, 'cancel']]) {
-      expect(html).toContain(`${label}</button>`);
-      expect(await interpretEscortTurn(label, { stage: 'confirm', destination }, classify)).toMatchObject({ reply });
+    for (const spoken of confirms) {
+      expect(await interpretEscortTurn(spoken, { stage: 'confirm', destination }, classify)).toMatchObject({ reply: 'confirm' });
+    }
+    for (const spoken of cancels) {
+      expect(await interpretEscortTurn(spoken, { stage: 'confirm', destination }, classify)).toMatchObject({ reply: 'cancel' });
     }
     expect(classify).not.toHaveBeenCalled();
   });

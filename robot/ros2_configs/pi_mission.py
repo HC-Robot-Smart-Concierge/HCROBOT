@@ -29,6 +29,11 @@ def _valid_route(target):
 
 class PiMission:
     def __init__(self, path, link, nav, map_id, map_version, *, endpoint_only=False, maps=None):
+        if __package__:
+            from .route_standby import Standby
+        else:
+            from route_standby import Standby
+        self.standby = Standby(self)
         self.maps = maps
         self.sync_session = uuid.uuid4().hex
         self.switch_at = None
@@ -122,6 +127,9 @@ class PiMission:
         if not (isinstance(cmd, str) and cmd and isinstance(task, dict)
                 and msg.get("robot_id") == self.link.robot_id):
             return
+        if msg.get("action") in ("standby_begin", "standby_tick", "standby_end"):
+            reason = self.standby.receive(msg, now, _valid_route)
+            return self._ack(cmd, not reason, reason or "standby_ready")
         if msg.get("action") == "mission_lookup":
             # Read persisted outcomes even after another mission replaced latest.
             mid = task.get("mission_id")
@@ -131,7 +139,7 @@ class PiMission:
             record = dict(mission_id=mid, state=row[0], detail=row[1], updated=row[2]) if row else None
             return self.link.publish_event("ack", dict(cmd_id=cmd, ok=True, ts=time.time(),
                 detail="mission_lookup", mission_id=mid, record=record))
-        if self.switch_at is not None or self.handoff is not None:
+        if self.standby.task or self.switch_at is not None or self.handoff is not None:
             return self._ack(cmd, False, "busy")
         if msg.get("action") == "set_controller":
             return self._set_controller(msg, task, now)
@@ -212,7 +220,19 @@ class PiMission:
         else:
             self.pending = self.nav.submit(target)
 
-    def _next_leg(self, now):
+    def start_transferred(self, task, index, leg, now):
+        mid = task["mission_id"]
+        target = {k: task[k] for k in ("map_id", "map_version", "route_id", "points", "repeat_count")}
+        progress = dict(lap=1, point_index=index, transferred=True, workflow_run=task.get("workflow_run"),
+                        step_offset=task.get("step_offset"))
+        with self.db:
+            self.db.execute("INSERT INTO missions (id,target,state,detail,updated,progress) VALUES (?,?,?,?,?,?)",
+                            (mid, json.dumps(target), "STARTING", "", time.time(), json.dumps(progress)))
+        self.latest = dict(mission_id=mid, target=target, state="STARTING", updated=time.time(), progress=progress)
+        self.session = self.nav.session
+        self._next_leg(now, leg)
+
+    def _next_leg(self, now, transferred_leg=None):
         self._clear_leg()
         progress = self.latest["progress"]
         progress.pop("rejoining", None)
@@ -229,7 +249,7 @@ class PiMission:
         self.nav.brake()
         self.result = None
         progress["point_index"] = index
-        leg = points[index-1:index+1]
+        leg = transferred_leg or points[index-1:index+1]
         reason = self.nav.route_blocked(leg)
         if reason:
             return self._finish("FAILED", reason)
@@ -366,15 +386,19 @@ class PiMission:
                 self._advance(now)
             if not self.inbox.empty():
                 self._receive(self.inbox.get_nowait(), now)
+            if self.inbox.empty():
+                self.standby.tick(now)
         except Exception as exc:
             if self.latest["state"] in ACTIVE:
                 self._finish("FAILED", "controller_error")
+            self.standby.clear()
             self.nav.log_error(str(exc))
         if now >= self.next_status and self.link.connected:
             # Repeat the last durable result so a new backend session catches up.
             self.link.publish_event("mission/status", dict(
                 **self.latest, robot_id=self.link.robot_id, ts=time.time(), map_id=self.map_id,
                 map_version=self.map_version, session=self.nav.session, pose=self.nav.pose,
+                standby_route=(self.standby.task or {}).get("route_id"),
                 mission_lookup=True, endpoint_only=self.endpoint_only, route_recovery=not self.endpoint_only,
                 avoidance=self.guard.status(now) if self.guard is not None else None,
                 follow_path_ready=not self.endpoint_only and self.nav.follow_ready(),

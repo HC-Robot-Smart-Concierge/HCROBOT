@@ -10,9 +10,9 @@ import { useTemporaryNotification } from '../../../hooks/useTemporaryNotificatio
 import { resolveRobotPowerUrl } from '../../../hooks/useRobotBattery';
 import { useSystemSettings } from '../../../context/SystemSettingsContext';
 import { formatSystemDateTime, parseUtcDate } from '../../../utils/systemTimezone';
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useAppDialog } from '../../../context/AppDialogContext';
-import { Trash2, Edit3, X } from 'lucide-react';
+import { Trash2, Edit3, Wifi, WifiOff, X } from 'lucide-react';
 import {
   createRobotProfile,
   fetchRobotProfile,
@@ -28,6 +28,7 @@ import {
 import { Pi5SshTerminalModal } from '../../../components/admin/Pi5SshTerminalModal';
 import { Pi5WifiManagerModal } from '../../../components/admin/Pi5WifiManagerModal';
 import { Pi5ConfigAndLogPanel } from '../../../components/admin/Pi5ConfigAndLogPanel';
+import AdminPiSyncTab, { usePiSyncControl } from './AdminPiSyncTab';
 import { SELECTED_ROBOT_STORAGE_KEY } from '../../../hooks/useFleetRobotSelector';
 import { getAuthHeaders } from '../../../services/authApi';
 import { fetchBatterySimulation } from '../../../services/workflowApi';
@@ -388,6 +389,9 @@ const RobotProfileWorkspace = ({
   const [isSshModalOpen, setIsSshModalOpen] = useState(false);
   const [isWifiModalOpen, setIsWifiModalOpen] = useState(false);
   const [hasActiveSsh, setHasActiveSsh] = useState(false);
+  const [sshSyncTick, setSshSyncTick] = useState(0);
+  const piSync = usePiSyncControl({ enabled: activeView === 'profile', language, robotId });
+  const lastSyncNoticeAt = useRef(0);
   const [piBattery, setPiBattery] = useState(null);
   const [simulatedBattery, setSimulatedBattery] = useState(null);
   const [wifiNetwork, setWifiNetwork] = useState(null);
@@ -459,6 +463,13 @@ const RobotProfileWorkspace = ({
   useEffect(() => {
     setActiveView(mapSubTabToView(initialView));
   }, [initialView]);
+
+  useEffect(() => {
+    const note = piSync.notice;
+    if (!note || note.at === lastSyncNoticeAt.current) return;
+    lastSyncNoticeAt.current = note.at;
+    showTemporaryMessage({ msg: note.message, isError: Boolean(note.error) });
+  }, [piSync.notice, showTemporaryMessage]);
 
   const showToast = (msg, isError = false) => showTemporaryMessage({ msg, isError });
 
@@ -910,6 +921,7 @@ const RobotProfileWorkspace = ({
           {fleetActions}
           <RefreshButton onClick={() => {
             setWifiRefreshVersion((version) => version + 1);
+            piSync.refresh();
             onRefreshFleet();
             loadAll();
           }} loading={isLoading} />
@@ -1017,17 +1029,64 @@ const RobotProfileWorkspace = ({
                 </div>
               </div>
               <div className="min-w-0 rounded-lg border border-[#D3BF9C] bg-[#FAF6EB] px-3 py-2">
-                <div className="flex items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <div id="robot-wifi-label" className="font-medium text-[#4E4A42]">{isEN ? 'Current Wi-Fi' : 'Wi-Fi đang dùng'}</div>
-                  <button
-                    type="button"
-                    onClick={() => setIsWifiModalOpen(true)}
-                    disabled={!hasPiTarget}
-                    className="px-2 py-0.5 rounded-md border text-[11px] font-semibold cursor-pointer hover:bg-[#EFE6D4] disabled:opacity-40 disabled:cursor-not-allowed"
-                    style={{ backgroundColor: '#FCF9F2', borderColor: '#D3BF9C', color: '#252823' }}
-                  >
-                    {isEN ? 'Manage Wi-Fi' : 'Quản lý Wi-Fi'}
-                  </button>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {piSync.remaining > 0 ? (
+                      <>
+                        <span className="rounded-md bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900 tabular-nums">
+                          {isEN ? `Reconnect in ${piSync.remaining}s` : `Bật lại sau ${piSync.remaining}s`}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => piSync.radio(0)}
+                          disabled={!piSync.canEnableWifi}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-semibold cursor-pointer hover:bg-[#EFE6D4] disabled:opacity-40 disabled:cursor-not-allowed"
+                          style={{ backgroundColor: '#FCF9F2', borderColor: '#D3BF9C', color: '#1A644D' }}
+                        >
+                          <Wifi className="w-3 h-3" aria-hidden="true" />
+                          {isEN ? 'Enable Wi-Fi' : 'Bật Wi-Fi'}
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => { piSync.setSupervised(false); piSync.setConfirm({ wifi: true }); }}
+                          disabled={!piSync.canPause}
+                          title={piSync.canPause
+                            ? (isEN ? 'Temporarily pause Pi 5 Wi-Fi with recovery timer' : 'Tạm tắt Wi-Fi Pi 5 có hẹn giờ tự bật lại')
+                            : (piSync.pauseLockReason || (isEN ? 'Wi-Fi pause unavailable' : 'Chưa thể tắt Wi-Fi'))}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-semibold cursor-pointer hover:bg-amber-50 disabled:opacity-40 disabled:cursor-not-allowed"
+                          style={{ backgroundColor: '#FCF9F2', borderColor: '#D3BF9C', color: '#883B21' }}
+                        >
+                          <WifiOff className="w-3 h-3" aria-hidden="true" />
+                          {isEN ? 'Pause Wi-Fi' : 'Tắt Wi-Fi'}
+                        </button>
+                        {!piSync.mismatchLock && piSync.data?.radio === false && (
+                          <button
+                            type="button"
+                            onClick={() => piSync.radio(0)}
+                            disabled={!piSync.canEnableWifi}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-semibold cursor-pointer hover:bg-[#EFE6D4] disabled:opacity-40 disabled:cursor-not-allowed"
+                            style={{ backgroundColor: '#FCF9F2', borderColor: '#D3BF9C', color: '#1A644D' }}
+                          >
+                            <Wifi className="w-3 h-3" aria-hidden="true" />
+                            {isEN ? 'Enable Wi-Fi' : 'Bật Wi-Fi'}
+                          </button>
+                        )}
+                      </>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setIsWifiModalOpen(true)}
+                      disabled={!hasPiTarget}
+                      className="px-2 py-0.5 rounded-md border text-[11px] font-semibold cursor-pointer hover:bg-[#EFE6D4] disabled:opacity-40 disabled:cursor-not-allowed"
+                      style={{ backgroundColor: '#FCF9F2', borderColor: '#D3BF9C', color: '#252823' }}
+                    >
+                      {isEN ? 'Manage Wi-Fi' : 'Quản lý Wi-Fi'}
+                    </button>
+                  </div>
                 </div>
                 <div role="status" aria-labelledby="robot-wifi-label" className="mt-0.5 flex flex-wrap items-baseline gap-x-2">
                   {robotWifi?.ssid ? (
@@ -1037,6 +1096,15 @@ const RobotProfileWorkspace = ({
                     </>
                   ) : <span className="text-[#4E4A42]">{wifiStatusText}</span>}
                 </div>
+                {piSync.remaining > 0 ? (
+                  <p className="mt-1 text-[11px] font-medium text-amber-900">
+                    {isEN ? `Scheduled Wi-Fi recovery in ${piSync.remaining}s.` : `Dự kiến tự bật lại Wi-Fi sau ${piSync.remaining}s.`}
+                  </p>
+                ) : ((piSync.data || piSync.unreachable) && !piSync.canPause && piSync.pauseLockReason && (
+                  <p className="mt-1 text-[11px] text-[#4E4A42]">
+                    {piSync.pauseLockReason}
+                  </p>
+                ))}
               </div>
             </div>
 
@@ -1305,6 +1373,21 @@ const RobotProfileWorkspace = ({
               )}
             </div>
           </form>
+        )}
+
+        {activeView === 'profile' && (
+          <section className="rounded-xl border bg-white p-3 sm:p-5" style={{ borderColor: '#D3BF9C' }}>
+            <AdminPiSyncTab
+              embedded
+              language={language}
+              robotId={robotId}
+              syncControl={piSync}
+              sshSyncTick={sshSyncTick}
+              onOpenSsh={() => setIsSshModalOpen(true)}
+              onSshSessionChange={setHasActiveSsh}
+              onOpenMaps={() => onSwitchSubTab?.('physical_map')}
+            />
+          </section>
         )}
 
         {activeView === 'profile' && (
@@ -1675,8 +1758,14 @@ const RobotProfileWorkspace = ({
       )}
       <Pi5SshTerminalModal
         isOpen={isSshModalOpen}
-        onClose={() => setIsSshModalOpen(false)}
-        onSessionChange={setHasActiveSsh}
+        onClose={() => {
+          setIsSshModalOpen(false);
+          setSshSyncTick((t) => t + 1);
+        }}
+        onSessionChange={(open) => {
+          setHasActiveSsh(open);
+          setSshSyncTick((t) => t + 1);
+        }}
         robotId={robotId}
         host={wifiTarget}
         isEN={isEN}

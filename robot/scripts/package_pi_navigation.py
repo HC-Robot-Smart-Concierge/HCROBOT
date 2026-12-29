@@ -15,7 +15,7 @@ def package(name, output, *, endpoint_only=False):
     files, version = navigation_map(name)
     configs = ROBOT / "ros2_configs"
     assets = {"maps/" + k: v for k, v in files.items()}
-    modules = ("lidar_ws_to_ros2", "pi_nav2", "pi_mission", "pi_maps", "ros2_mqtt_cmd", "check_pi_navigation",
+    modules = ("lidar_ws_to_ros2", "pi_nav2", "pi_mission", "route_standby", "pi_maps", "ros2_mqtt_cmd", "check_pi_navigation",
                "localization_manager", "localization_logic", "global_localization", "localization_support",
                "lidar_odometry", "encoder_guard", "diff_drive", "nav_result_tracker", "robot_status",
                "sonar_escape", "speed_zone_logic", "vision_mqtt", "robot_geometry")

@@ -17,6 +17,8 @@ fuser -k 6080/tcp 5900/tcp 2>/dev/null || true
 rm -f /tmp/.X99-lock /tmp/.X11-unix/X99 2>/dev/null || true
 
 MAPPING_RUNNING=false
+LAUNCH_PID=""
+READY_TOKEN=""
 if { [ "$MODE" = "mapping" ] || [ "$MODE" = "MAPPING" ]; } \
   && pgrep -f "[l]idar_ws_to_ros2.py" >/dev/null \
   && pgrep -f "[a]sync_slam_toolbox_node" >/dev/null; then
@@ -32,6 +34,7 @@ if [ "$MAPPING_RUNNING" = true ]; then
 
     if ! port_open "$ROSBRIDGE_PORT"; then
         pkill -f '[r]os2 launch rosbridge_server' 2>/dev/null || true
+        pkill -f '/[r]osapi/rosapi_node' 2>/dev/null || true
         nohup ros2 launch rosbridge_server rosbridge_websocket_launch.xml \
           port:="$ROSBRIDGE_PORT" >/tmp/hcrobot-rosbridge.log 2>&1 &
     fi
@@ -43,22 +46,30 @@ if [ "$MAPPING_RUNNING" = true ]; then
     fi
 else
     echo "Khoi dong ROS 2 mode=$MODE, map=$MAP_NAME"
+    READY_TOKEN="$$-$(date +%s)"
+    rm -f /tmp/hcrobot-runtime-ready
     if [ "$MODE" = "mapping" ] || [ "$MODE" = "MAPPING" ]; then
-        nohup bash "$SCRIPT_DIR/start_wsl_slam.sh" \
-          >/tmp/hcrobot-slam.log 2>&1 &
+        HCROBOT_READY_TOKEN="$READY_TOKEN" nohup bash "$SCRIPT_DIR/start_wsl_slam.sh" \
+          9>&- >/tmp/hcrobot-slam.log 2>&1 &
     else
-        nohup bash "$SCRIPT_DIR/start_wsl_navigation.sh" "$MAP_NAME" \
-          >/tmp/hcrobot-navigation.log 2>&1 &
+        HCROBOT_READY_TOKEN="$READY_TOKEN" nohup bash "$SCRIPT_DIR/start_wsl_navigation.sh" "$MAP_NAME" \
+          9>&- >/tmp/hcrobot-navigation.log 2>&1 &
     fi
-    # Cho stack cu dong han va stack moi chiem lai cac port. Neu kiem tra ngay,
-    # port cua phien cu co the lam wrapper bao READY som trong luc dang restart.
-    sleep 3
+    LAUNCH_PID=$!
+    sleep 1
 fi
 
 echo "Dang cho Rosbridge :$ROSBRIDGE_PORT va Foxglove :$FOXGLOVE_PORT..."
 for _attempt in $(seq 1 45); do
     if port_open "$ROSBRIDGE_PORT" && port_open "$FOXGLOVE_PORT"; then
         echo "READY: rosbridge=ws://127.0.0.1:$ROSBRIDGE_PORT foxglove=ws://127.0.0.1:$FOXGLOVE_PORT"
+        flock -u 9 2>/dev/null || true
+        exec 9>&-
+        if [ "${HCROBOT_KEEP_ALIVE:-0}" = "1" ] && [ -n "$LAUNCH_PID" ]; then
+            # Keep an active wsl.exe client attached so Windows WSL2 does not
+            # systemd-shutdown Ubuntu-24.04 after the 8s idle timeout.
+            wait "$LAUNCH_PID" || true
+        fi
         exit 0
     fi
     sleep 1

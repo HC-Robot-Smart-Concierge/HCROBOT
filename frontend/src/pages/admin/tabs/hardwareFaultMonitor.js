@@ -43,11 +43,84 @@ export function extractHardwareFaults(devices) {
 }
 
 /**
+ * Return only faults severe enough to auto-open the hardware alert modal.
+ * Non-critical warnings (e.g. weak Wi-Fi, historical Pi 5 undervoltage flag) remain
+ * visible in the Hardware Status panel and rail badge without interrupting the admin.
+ */
+export function filterPopupFaults(faults) {
+  if (!Array.isArray(faults) || faults.length === 0) return [];
+  return faults.filter((fault) => fault && fault.severity === 'critical');
+}
+
+/**
  * Deterministic key list representing current active faults (id:status).
  */
 export function buildFaultKeys(faults) {
   if (!Array.isArray(faults) || faults.length === 0) return [];
   return faults.map((fault) => `${fault.id}:${fault.status}`).sort();
+}
+
+/**
+ * Merge newly acknowledged faults into previously acknowledged keys for the session.
+ */
+export function mergeAcknowledgedFaultKeys(existingKeys = [], faults = []) {
+  const merged = new Set(Array.isArray(existingKeys) ? existingKeys.filter(Boolean) : []);
+  buildFaultKeys(faults).forEach((key) => merged.add(key));
+  return Array.from(merged).sort();
+}
+
+/**
+ * Increment consecutive-poll counters for active faults and return only faults
+ * that have persisted for at least `minConsecutive` polls.
+ */
+export function updateFaultStreaks(prevStreaks = {}, faults = [], minConsecutive = 2) {
+  const threshold = Math.max(1, Number(minConsecutive) || 1);
+  const nextStreaks = {};
+  const persistentFaults = [];
+
+  if (!Array.isArray(faults) || faults.length === 0) {
+    return { nextStreaks, persistentFaults };
+  }
+
+  faults.forEach((fault) => {
+    if (!fault) return;
+    const key = `${fault.id}:${fault.status}`;
+    const count = (prevStreaks[key] || 0) + 1;
+    nextStreaks[key] = count;
+    if (count >= threshold) {
+      persistentFaults.push(fault);
+    }
+  });
+
+  return { nextStreaks, persistentFaults };
+}
+
+const ACK_STORAGE_PREFIX = 'aurora:hw-fault-ack:';
+
+export function buildAckStorageKey(target) {
+  return `${ACK_STORAGE_PREFIX}${String(target || 'default')}`;
+}
+
+export function readSessionAcknowledgedKeys(target, storage = typeof sessionStorage !== 'undefined' ? sessionStorage : null) {
+  if (!storage) return [];
+  try {
+    const raw = storage.getItem(buildAckStorageKey(target));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((item) => typeof item === 'string' && item) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function writeSessionAcknowledgedKeys(target, keys, storage = typeof sessionStorage !== 'undefined' ? sessionStorage : null) {
+  if (!storage) return;
+  try {
+    const normalized = Array.isArray(keys) ? Array.from(new Set(keys.filter(Boolean))).sort() : [];
+    storage.setItem(buildAckStorageKey(target), JSON.stringify(normalized));
+  } catch {
+    // Ignore storage quota or private-mode failures.
+  }
 }
 
 /**

@@ -2,12 +2,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getAuthHeaders } from '../../../services/authApi';
 import { recordAdminError } from '../../../services/adminErrorLogger';
 import {
-  buildFaultKeys,
   extractHardwareFaults,
+  filterPopupFaults,
+  mergeAcknowledgedFaultKeys,
+  readSessionAcknowledgedKeys,
   shouldOpenFaultPopup,
+  updateFaultStreaks,
+  writeSessionAcknowledgedKeys,
 } from './hardwareFaultMonitor';
 
 const HARDWARE_POLL_INTERVAL_MS = 5000;
+const CONSECUTIVE_POLLS_FOR_POPUP = 2;
 
 export function useHardwareFaultMonitor({
   pi5Ip,
@@ -25,10 +30,22 @@ export function useHardwareFaultMonitor({
   const hardware = enabled && sample?.target === target ? sample : null;
   const [refreshing, setRefreshing] = useState(false);
   const [isPopupOpen, setIsPopupOpen] = useState(false);
-  const [acknowledgedKeys, setAcknowledgedKeys] = useState([]);
-  const acknowledgedKeysRef = useRef([]);
+  const [acknowledgedKeys, setAcknowledgedKeys] = useState(() => readSessionAcknowledgedKeys(target));
+  const acknowledgedKeysRef = useRef(acknowledgedKeys);
+  const faultStreaksRef = useRef({});
+  const lastPollAtRef = useRef(null);
   const loggedKeysRef = useRef(new Set());
   const inFlightRef = useRef(null);
+
+  useEffect(() => {
+    const persisted = readSessionAcknowledgedKeys(target);
+    acknowledgedKeysRef.current = persisted;
+    setAcknowledgedKeys(persisted);
+    faultStreaksRef.current = {};
+    lastPollAtRef.current = null;
+    loggedKeysRef.current.clear();
+    setIsPopupOpen(false);
+  }, [target]);
 
   const pollHardware = useCallback(
     async ({ manual = false } = {}) => {
@@ -101,17 +118,14 @@ export function useHardwareFaultMonitor({
     return extractHardwareFaults(combined);
   }, [hardware?.data, monitorFaults, piNav, isRosConnected, rosbridgeUrl, isEn]);
 
-  // The map already shows weak signal inline. Keep disconnects and other device alerts.
-  const popupFaults = useMemo(
-    () => faults.filter((fault) => fault.id !== 'wifi' || fault.status !== 'degraded'),
-    [faults]
-  );
+  // Only critical disconnects auto-open the modal; non-critical warnings (e.g. weak Wi-Fi,
+  // historical Pi 5 undervoltage) stay visible in the Hardware Status panel and rail badge.
+  const popupFaults = useMemo(() => filterPopupFaults(faults), [faults]);
 
   useEffect(() => {
     if (faults.length === 0) {
-      acknowledgedKeysRef.current = [];
-      setAcknowledgedKeys((prev) => (prev.length ? [] : prev));
       loggedKeysRef.current.clear();
+      faultStreaksRef.current = {};
       setIsPopupOpen(false);
       return;
     }
@@ -137,17 +151,28 @@ export function useHardwareFaultMonitor({
       }
     }
 
-    if (shouldOpenFaultPopup(popupFaults, acknowledgedKeysRef.current)) {
-      setIsPopupOpen(true);
+    const pollStamp = hardware?.receivedAt ?? null;
+    if (pollStamp && pollStamp !== lastPollAtRef.current) {
+      lastPollAtRef.current = pollStamp;
+      const { nextStreaks, persistentFaults } = updateFaultStreaks(
+        faultStreaksRef.current,
+        popupFaults,
+        CONSECUTIVE_POLLS_FOR_POPUP
+      );
+      faultStreaksRef.current = nextStreaks;
+      if (shouldOpenFaultPopup(persistentFaults, acknowledgedKeysRef.current)) {
+        setIsPopupOpen(true);
+      }
     }
-  }, [faults, popupFaults]);
+  }, [faults, popupFaults, hardware?.receivedAt]);
 
   const dismissPopup = useCallback(() => {
-    const keys = buildFaultKeys(faults);
+    const keys = mergeAcknowledgedFaultKeys(acknowledgedKeysRef.current, faults);
     acknowledgedKeysRef.current = keys;
     setAcknowledgedKeys(keys);
+    writeSessionAcknowledgedKeys(target, keys);
     setIsPopupOpen(false);
-  }, [faults]);
+  }, [faults, target]);
 
   const openPopup = useCallback(() => {
     setIsPopupOpen(true);

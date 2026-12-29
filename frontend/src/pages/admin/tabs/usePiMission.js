@@ -1,12 +1,18 @@
 import { useEffect, useState } from 'react';
 import { fetchRobotMission } from '../../../services/operationsApi';
 
-const states = {
+const statesVi = {
   IDLE: 'Chưa có nhiệm vụ', STARTING: 'Đang chờ Nav2 nhận đích', RUNNING: 'Đang tự đi',
   SUCCEEDED: 'Đã tới đích', CANCELED: 'Đã hủy chuyến đi', FAILED: 'Không hoàn thành chuyến đi',
   INTERRUPTED: 'Chuyến đi bị gián đoạn, cần giao đích lại',
 };
-const errors = {
+const statesEn = {
+  IDLE: 'No active mission', STARTING: 'Waiting for Nav2 to accept goal', RUNNING: 'Navigating',
+  SUCCEEDED: 'Goal reached', CANCELED: 'Trip canceled', FAILED: 'Trip failed',
+  INTERRUPTED: 'Trip interrupted, please resend goal',
+};
+
+const errorsVi = {
   undervoltage: 'Pi báo thiếu áp. Kiểm tra nguồn trước khi tiếp tục.',
   brake_unconfirmed: 'Chưa xác nhận xe đã phanh. Kiểm tra Pi trước khi chạy lại.',
   cancel_timeout: 'Nav2 chưa xác nhận hủy chặng cũ. Kiểm tra xe trước khi chạy lại.',
@@ -24,16 +30,41 @@ const errors = {
   route_timeout: 'Quá thời gian thực hiện chặng.',
   local_control_offline: 'Mất kết nối nội bộ trên robot.',
 };
+const errorsEn = {
+  undervoltage: 'Pi reports undervoltage. Check power before continuing.',
+  brake_unconfirmed: 'Robot brake not confirmed. Check Pi before resuming.',
+  cancel_timeout: 'Nav2 did not confirm canceling the previous leg.',
+  invalid_grid: 'Obstacle costmap or keep-out zone is invalid.',
+  leg_not_reached: 'Required waypoint after obstacle avoidance was not confirmed.',
+  switching: 'Switching control authority. Waiting for Pi confirmation.',
+  safety_offline: 'Check ESP32 and safety lock on Pi.',
+  lidar_offline: 'LiDAR data lost.', encoder_offline: 'Encoder data lost.',
+  not_localized: 'Waiting for Pi to confirm pose on the map.', nav2_offline: 'Nav2 is not ready.',
+  stale_costmap: 'Obstacle costmap is stale.', missing_zone_masks: 'Safety zone masks are missing.',
+  stopped: 'Stopped.', nav2_rejected: 'Nav2 rejected the destination.',
+  follow_path_offline: 'Path follower controller is not ready.',
+  unsafe_leg: 'Route leg is blocked or outside allowed area.',
+  unsafe_target: 'Destination is inside a restricted zone or blocked.',
+  route_timeout: 'Route leg timed out.',
+  local_control_offline: 'Robot internal control link is offline.',
+};
 
-const obstacleStages = {
+const obstacleStagesVi = {
   observing: 'Đã dừng, đang quan sát vật cản',
   checking: 'Đang kiểm tra khoảng trống hai bên',
   planning: 'Đang tìm đường vòng',
   detouring: 'Đang tránh vật cản để nhập lại tuyến',
   waiting: 'Chưa có lối tránh phù hợp, xe dừng chờ hỗ trợ',
 };
+const obstacleStagesEn = {
+  observing: 'Stopped, observing obstacle',
+  checking: 'Checking side clearance',
+  planning: 'Planning detour path',
+  detouring: 'Avoiding obstacle to rejoin route',
+  waiting: 'No safe detour found, waiting for assistance',
+};
 
-export function usePiMission(profile, physical, mapId) {
+export function usePiMission(profile, physical, mapId, vi = true) {
   const [sample, setSample] = useState(null);
   useEffect(() => {
     if (!physical) return;
@@ -55,16 +86,21 @@ export function usePiMission(profile, physical, mapId) {
     return () => { disposed = true; clearTimeout(timer); };
   }, [physical, profile]);
 
-  return piMissionView(physical && sample?.profile === profile ? sample : null, physical, mapId);
+  return piMissionView(physical && sample?.profile === profile ? sample : null, physical, mapId, vi);
 }
 
-export function piMissionView(current, physical, mapId) {
+export function piMissionView(current, physical, mapId, vi = true) {
+  const t = (vn, en) => (vi ? vn : en);
+  const states = vi ? statesVi : statesEn;
+  const errors = vi ? errorsVi : errorsEn;
+  const obstacleStages = vi ? obstacleStagesVi : obstacleStagesEn;
+
   const active = ['STARTING', 'RUNNING'].includes(current?.state);
-  if (physical && !current) return { checking: true, lock: 'Chưa xác nhận máy điều khiển robot.' };
+  if (physical && !current) return { checking: true, lock: t('Chưa xác nhận máy điều khiển robot.', 'Robot controller not confirmed yet.') };
   if (!current?.enabled) return {};
-  const offline = 'Mất kết nối với Pi. Chưa xác nhận được vị trí hoặc trạng thái xe.';
+  const offline = t('Mất kết nối với Pi. Chưa xác nhận được vị trí hoặc trạng thái xe.', 'Lost connection to Pi. Pose and robot status unconfirmed.');
   const lock = !current.online ? offline
-    : current.map_id !== mapId ? `Pi đang dùng bản đồ ${current.map_id}.`
+    : current.map_id !== mapId ? t(`Pi đang dùng bản đồ ${current.map_id}.`, `Pi is using map ${current.map_id}.`)
       : errors[current.blocked] || current.blocked;
   const validPose = Array.isArray(current.pose) && current.pose.length === 3 && current.pose.every(Number.isFinite);
   const poseStatus = !current.online ? 'offline' : current.map_id !== mapId ? 'otherMap'
@@ -73,9 +109,12 @@ export function piMissionView(current, physical, mapId) {
   const progress = current.progress;
   const route = progress && current.target?.points
     ? { ...current.target, point_index: progress.point_index } : null;
-  const stage = route && `Vòng ${progress.lap}/${route.repeat_count} · Điểm ${progress.point_index + 1}/${route.points.length}`;
-  const state = route && current.state === 'SUCCEEDED' ? 'Đã hoàn tất tuyến'
-    : route && current.state === 'INTERRUPTED' && current.route_recovery ? 'Tuyến bị gián đoạn, đã lưu tiến trình' : states[current.state];
+  const stage = route && t(
+    `Vòng ${progress.lap}/${route.repeat_count} · Điểm ${progress.point_index + 1}/${route.points.length}`,
+    `Lap ${progress.lap}/${route.repeat_count} · Point ${progress.point_index + 1}/${route.points.length}`
+  );
+  const state = route && current.state === 'SUCCEEDED' ? t('Đã hoàn tất tuyến', 'Route completed')
+    : route && current.state === 'INTERRUPTED' && current.route_recovery ? t('Tuyến bị gián đoạn, đã lưu tiến trình', 'Route interrupted, progress saved') : states[current.state];
   const avoidance = active && current.online && current.map_id === mapId && route && current.avoidance;
   const phase = avoidance && obstacleStages[avoidance.phase];
   const elapsed = phase && avoidance.phase !== 'detouring' && Number.isFinite(avoidance.elapsed_sec)

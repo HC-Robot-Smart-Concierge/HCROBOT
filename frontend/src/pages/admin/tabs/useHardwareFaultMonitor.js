@@ -43,6 +43,7 @@ export function useHardwareFaultMonitor({
         // Keep non-default robots on their own IP. The server aliases unknown MQTT IDs to the default Pi.
         if (robotId === 'RC-001') query.set('robot_id', robotId);
         else if (robotId) query.set('eco_profile', robotId);
+        query.set('lang', isEn ? 'en' : 'vi');
         const res = await fetch(`/api/v1/operations/robot/hardware-status?${query}`, {
           headers: getAuthHeaders(),
           cache: 'no-store',
@@ -66,7 +67,7 @@ export function useHardwareFaultMonitor({
         }
       }
     },
-    [enabled, pi5Ip, robotId, target]
+    [enabled, pi5Ip, robotId, target, isEn]
   );
 
   useEffect(() => {

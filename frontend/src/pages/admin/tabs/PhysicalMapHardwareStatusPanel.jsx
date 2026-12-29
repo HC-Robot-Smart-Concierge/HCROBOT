@@ -93,8 +93,10 @@ export default function PhysicalMapHardwareStatusPanel({
 
       const started = performance.now();
       try {
-        const query = pi5Ip ? `?target_ip=${encodeURIComponent(pi5Ip)}` : '';
-        const res = await fetch(`/api/v1/operations/robot/hardware-status${query}`, {
+        const params = new URLSearchParams();
+        if (pi5Ip) params.set('target_ip', pi5Ip);
+        params.set('lang', isEn ? 'en' : 'vi');
+        const res = await fetch(`/api/v1/operations/robot/hardware-status?${params.toString()}`, {
           headers: getAuthHeaders(),
           cache: 'no-store',
         });

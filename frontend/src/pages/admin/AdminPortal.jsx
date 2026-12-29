@@ -254,8 +254,8 @@ const menuItems = [
     { id: 'floor_maps', label: t('adminSubFloorMaps') },
   ] },
   { id: 'Advertisements', label: t('adminAdvertisements') },
-  { id: 'Department', label: t('adminDepartment') },
   { id: 'Video Calls', label: language === 'EN' ? 'Video Calls' : 'Cuộc gọi Video' },
+  { id: 'Department', label: t('adminDepartment') },
   { id: 'Account', label: t('adminAccount') },
   { id: 'Logs', label: t('adminLogs'), subItems: [
     { id: 'operational', label: t('logsTabOperational') },

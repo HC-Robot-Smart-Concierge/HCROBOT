@@ -53,6 +53,7 @@ function computeNextSize(active, dx, dy) {
 
 // A non-modal popup keeps the map available for placing points and drawing zones.
 export default function PhysicalMapPopup({
+  vi = true,
   title,
   subtitle,
   open = true,
@@ -227,7 +228,7 @@ export default function PhysicalMapPopup({
       <div
         onPointerDown={startDrag}
         onDoubleClick={toggleMaximize}
-        title="Kéo để di chuyển • Nhấp đúp để mở rộng/thu gọn"
+        title={vi ? 'Kéo để di chuyển • Nhấp đúp để mở rộng/thu gọn' : 'Drag to move • Double-click to expand/collapse'}
         className="flex shrink-0 touch-none cursor-grab select-none items-center justify-between gap-2 border-b border-[#D3BF9C]/80 px-4 py-3 active:cursor-grabbing"
       >
         <div className="min-w-0">
@@ -238,8 +239,8 @@ export default function PhysicalMapPopup({
           <button
             type="button"
             onClick={toggleMaximize}
-            title={isMaximized ? 'Thu nhỏ popup' : 'Phóng to popup'}
-            aria-label={isMaximized ? 'Thu nhỏ popup' : 'Phóng to popup'}
+            title={isMaximized ? (vi ? 'Thu nhỏ popup' : 'Restore popup size') : (vi ? 'Phóng to popup' : 'Expand popup')}
+            aria-label={isMaximized ? (vi ? 'Thu nhỏ popup' : 'Restore popup size') : (vi ? 'Phóng to popup' : 'Expand popup')}
             className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-[#4E4A42] transition-colors hover:bg-[#F2ECE1] hover:text-[#252823]"
           >
             {isMaximized ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
@@ -250,8 +251,8 @@ export default function PhysicalMapPopup({
               onClose();
               triggerRef.current?.focus();
             }}
-            title="Đóng popup (Esc)"
-            aria-label="Đóng popup"
+            title={vi ? 'Đóng popup (Esc)' : 'Close popup (Esc)'}
+            aria-label={vi ? 'Đóng popup' : 'Close popup'}
             className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-[#4E4A42] transition-colors hover:bg-[#F2ECE1] hover:text-[#252823]"
           >
             <X className="h-4 w-4" />

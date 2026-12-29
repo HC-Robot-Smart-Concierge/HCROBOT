@@ -1117,8 +1117,10 @@ class BackendMQTTBridge:
                 "robots": robots_summary,
             }
 
-    def get_diagnostics(self, robot_id: Optional[str] = None) -> dict[str, Any]:
+    def get_diagnostics(self, robot_id: Optional[str] = None, lang: str = "vi") -> dict[str, Any]:
         """Chẩn đoán toàn diện 4 chặng dữ liệu MQTT, nguồn lỗi và danh sách thông tin bị thiếu theo robot_id."""
+        is_en = (lang or "").strip().lower().startswith("en")
+        t = lambda vi_text, en_text: en_text if is_en else vi_text
         now_mono = time.monotonic()
         rid = self._resolve_robot_id(robot_id)
         with self._lock:
@@ -1189,7 +1191,10 @@ class BackendMQTTBridge:
                     if pose_obj is not None
                     else None
                 ),
-                "missing_detail": "Pi 5 chưa gửi pose (kiểm tra slam_core hoặc bản robot/mqtt_bridge.py mới)" if pose_obj is None else None,
+                "missing_detail": t(
+                    "Pi 5 chưa gửi pose (kiểm tra slam_core hoặc bản robot/mqtt_bridge.py mới)",
+                    "Pi 5 is not publishing pose (check slam_core or robot/mqtt_bridge.py)",
+                ) if pose_obj is None else None,
             },
             {
                 "key": "battery",
@@ -1198,7 +1203,10 @@ class BackendMQTTBridge:
                 "present": bat_obj is not None and bat_obj.get("percent") is not None,
                 "stale": hw_age is not None and not hw_fresh,
                 "value_preview": f"{bat_obj.get('percent')}%" if (bat_obj and bat_obj.get("percent") is not None) else None,
-                "missing_detail": "Chưa nhận được % pin từ telemetry/hardware" if not (bat_obj and bat_obj.get("percent") is not None) else None,
+                "missing_detail": t(
+                    "Chưa nhận được % pin từ telemetry/hardware",
+                    "Battery percentage not received from telemetry/hardware",
+                ) if not (bat_obj and bat_obj.get("percent") is not None) else None,
             },
             {
                 "key": "power",
@@ -1211,7 +1219,10 @@ class BackendMQTTBridge:
                     if (pwr_obj and pwr_obj.get("input_voltage_v") is not None)
                     else ("OK" if (pwr_obj and pwr_obj.get("available")) else None)
                 ),
-                "missing_detail": "Không đọc được PMIC (vcgencmd/hwmon trên Pi 5)" if not (pwr_obj and pwr_obj.get("available", True)) else None,
+                "missing_detail": t(
+                    "Không đọc được PMIC (vcgencmd/hwmon trên Pi 5)",
+                    "Unable to read PMIC (vcgencmd/hwmon on Pi 5)",
+                ) if not (pwr_obj and pwr_obj.get("available", True)) else None,
             },
             {
                 "key": "sonar",
@@ -1219,8 +1230,12 @@ class BackendMQTTBridge:
                 "label_en": "Ultrasonic Sonar",
                 "present": len(sonar_ok_sides) == 4,
                 "stale": sensor_age is not None and not sensors_fresh,
-                "value_preview": f"{len(sonar_ok_sides)}/4 hướng" if sonar_obj is not None else None,
-                "missing_detail": (f"Thiếu cảm biến: {', '.join(sonar_miss_sides)}" if sonar_obj is not None and sonar_miss_sides else ("ESP32 chưa gửi sonar" if sonar_obj is None else None)),
+                "value_preview": t(f"{len(sonar_ok_sides)}/4 hướng", f"{len(sonar_ok_sides)}/4 sides") if sonar_obj is not None else None,
+                "missing_detail": (
+                    t(f"Thiếu cảm biến: {', '.join(sonar_miss_sides)}", f"Missing sensors: {', '.join(sonar_miss_sides)}")
+                    if sonar_obj is not None and sonar_miss_sides
+                    else (t("ESP32 chưa gửi sonar", "ESP32 not publishing sonar") if sonar_obj is None else None)
+                ),
             },
             {
                 "key": "imu",
@@ -1229,7 +1244,7 @@ class BackendMQTTBridge:
                 "present": bool(imu_obj and imu_obj.get("available")),
                 "stale": sensor_age is not None and not sensors_fresh,
                 "value_preview": f"{imu_obj.get('yaw_rate_dps', 0)} dps" if (imu_obj and imu_obj.get("available")) else None,
-                "missing_detail": "IMU chưa sẵn sàng trên ESP32" if not (imu_obj and imu_obj.get("available")) else None,
+                "missing_detail": t("IMU chưa sẵn sàng trên ESP32", "IMU not ready on ESP32") if not (imu_obj and imu_obj.get("available")) else None,
             },
             {
                 "key": "encoders",
@@ -1237,8 +1252,8 @@ class BackendMQTTBridge:
                 "label_en": "Wheel Encoders",
                 "present": bool(enc_obj and len(enc_obj) > 0),
                 "stale": sensor_age is not None and not sensors_fresh,
-                "value_preview": f"{len(enc_obj)} kênh" if enc_obj else None,
-                "missing_detail": "Không có dữ liệu encoder từ ESP32" if not enc_obj else None,
+                "value_preview": t(f"{len(enc_obj)} kênh", f"{len(enc_obj)} ch") if enc_obj else None,
+                "missing_detail": t("Không có dữ liệu encoder từ ESP32", "No encoder data from ESP32") if not enc_obj else None,
             },
             {
                 "key": "lidar",
@@ -1247,7 +1262,10 @@ class BackendMQTTBridge:
                 "present": bool(lidar_obj and lidar_obj.get("data_live")),
                 "stale": hw_age is not None and not hw_fresh,
                 "value_preview": f"{lidar_obj.get('scan_hz', 0)} Hz · {lidar_obj.get('scan_points', 0)} pts" if (lidar_obj and lidar_obj.get("data_live")) else None,
-                "missing_detail": ((lidar_obj.get("last_error") if lidar_obj else None) or "LiDAR chưa quét hoặc mất cổng USB") if not (lidar_obj and lidar_obj.get("data_live")) else None,
+                "missing_detail": (
+                    (lidar_obj.get("last_error") if lidar_obj else None)
+                    or t("LiDAR chưa quét hoặc mất cổng USB", "LiDAR not scanning or USB port lost")
+                ) if not (lidar_obj and lidar_obj.get("data_live")) else None,
             },
             {
                 "key": "wifi",
@@ -1261,7 +1279,7 @@ class BackendMQTTBridge:
                     if (wifi_obj and wifi_obj.get("connected"))
                     else None
                 ),
-                "missing_detail": "Chưa đọc được trạng thái Wi-Fi Pi 5" if not (wifi_obj and wifi_obj.get("connected")) else None,
+                "missing_detail": t("Chưa đọc được trạng thái Wi-Fi Pi 5", "Unable to read Pi 5 Wi-Fi status") if not (wifi_obj and wifi_obj.get("connected")) else None,
             },
             {
                 "key": "motor",
@@ -1270,7 +1288,7 @@ class BackendMQTTBridge:
                 "present": bool(motor_obj and motor_obj.get("connected")),
                 "stale": hw_age is not None and not hw_fresh,
                 "value_preview": f"{motor_obj.get('backend', 'gpio')} · {motor_obj.get('speed_percent', 0)}%" if (motor_obj and motor_obj.get("connected")) else None,
-                "missing_detail": "Motor chưa kết nối hoặc đang ở chế độ mock" if not (motor_obj and motor_obj.get("connected")) else None,
+                "missing_detail": t("Motor chưa kết nối hoặc đang ở chế độ mock", "Motor disconnected or in mock mode") if not (motor_obj and motor_obj.get("connected")) else None,
             },
         ]
 
@@ -1279,64 +1297,121 @@ class BackendMQTTBridge:
             diagnosis = {
                 "has_issue": True,
                 "error_source": "config",
-                "title": "MQTT đang bị tắt trong cấu hình Backend",
-                "reason": "MQTT_ENABLED=false trong backend/.env",
-                "suggestion": "Đặt MQTT_ENABLED=true và MQTT_BROKER_HOST=100.93.152.7 trong backend/.env rồi khởi động lại uvicorn.",
+                "title": t("MQTT đang bị tắt trong cấu hình Backend", "MQTT is disabled in Backend config"),
+                "reason": t("MQTT_ENABLED=false trong backend/.env", "MQTT_ENABLED=false in backend/.env"),
+                "suggestion": t(
+                    "Đặt MQTT_ENABLED=true và MQTT_BROKER_HOST=100.93.152.7 trong backend/.env rồi khởi động lại uvicorn.",
+                    "Set MQTT_ENABLED=true and MQTT_BROKER_HOST in backend/.env, then restart uvicorn.",
+                ),
             }
         elif not PAHO_AVAILABLE:
             diagnosis = {
                 "has_issue": True,
                 "error_source": "backend",
-                "title": "Backend chưa cài thư viện paho-mqtt",
-                "reason": "Thiếu gói paho-mqtt trong môi trường Python đang chạy uvicorn",
-                "suggestion": "Chạy: pip install paho-mqtt rồi khởi động lại Backend.",
+                "title": t("Backend chưa cài thư viện paho-mqtt", "Backend is missing paho-mqtt package"),
+                "reason": t(
+                    "Thiếu gói paho-mqtt trong môi trường Python đang chạy uvicorn",
+                    "paho-mqtt is not installed in the Python environment running uvicorn",
+                ),
+                "suggestion": t(
+                    "Chạy: pip install paho-mqtt rồi khởi động lại Backend.",
+                    "Run: pip install paho-mqtt and restart the Backend.",
+                ),
             }
         elif not broker_connected:
             diagnosis = {
                 "has_issue": True,
                 "error_source": last_error_source or "broker_or_network",
-                "title": f"Backend không kết nối được tới Mosquitto ({self.broker_host}:{self.broker_port})",
-                "reason": last_error or "Pi 5 mất mạng Tailscale/Wi-Fi, Mosquitto chưa chạy, hoặc cổng 1883 bị chặn.",
-                "suggestion": "Kiểm tra Tailscale (`tailscale status`), kiểm tra nguồn Pi 5, và chạy `sudo systemctl status mosquitto` trên Pi 5.",
+                "title": t(
+                    f"Backend không kết nối được tới Mosquitto ({self.broker_host}:{self.broker_port})",
+                    f"Backend cannot connect to Mosquitto ({self.broker_host}:{self.broker_port})",
+                ),
+                "reason": last_error or t(
+                    "Pi 5 mất mạng Tailscale/Wi-Fi, Mosquitto chưa chạy, hoặc cổng 1883 bị chặn.",
+                    "Pi 5 lost Tailscale/Wi-Fi, Mosquitto is not running, or port 1883 is blocked.",
+                ),
+                "suggestion": t(
+                    "Kiểm tra Tailscale (`tailscale status`), kiểm tra nguồn Pi 5, và chạy `sudo systemctl status mosquitto` trên Pi 5.",
+                    "Check Tailscale (`tailscale status`), Pi 5 power, and run `sudo systemctl status mosquitto` on Pi 5.",
+                ),
             }
         elif robot_online is False:
             diagnosis = {
                 "has_issue": True,
                 "error_source": "pi5_lwt",
-                "title": "Pi 5 đang OFFLINE (Mosquitto LWT báo ngắt kết nối)",
-                "reason": f"LWT reason={lwt_reason or 'lwt_disconnect'} — `python3 main.py` đã tắt, Pi 5 bị sập nguồn/tụt áp hoặc rớt mạng đột ngột.",
-                "suggestion": "Kiểm tra nguồn 5V/5A và chạy lại `python3 main.py` trong thư mục `~/HCROBOT/robot` trên Pi 5.",
+                "title": t(
+                    "Pi 5 đang OFFLINE (Mosquitto LWT báo ngắt kết nối)",
+                    "Pi 5 is OFFLINE (Mosquitto LWT disconnect)",
+                ),
+                "reason": t(
+                    f"LWT reason={lwt_reason or 'lwt_disconnect'} — `python3 main.py` đã tắt, Pi 5 bị sập nguồn/tụt áp hoặc rớt mạng đột ngột.",
+                    f"LWT reason={lwt_reason or 'lwt_disconnect'} — `main.py` stopped, Pi 5 lost power, or network dropped.",
+                ),
+                "suggestion": t(
+                    "Kiểm tra nguồn 5V/5A và chạy lại `python3 main.py` trong thư mục `~/HCROBOT/robot` trên Pi 5.",
+                    "Check 5V/5A power supply and restart `hcrobot.service` on Pi 5.",
+                ),
             }
         elif robot_online is None and not sensors_fresh and not hw_fresh:
             diagnosis = {
                 "has_issue": True,
                 "error_source": "pi5_not_publishing",
-                "title": "Backend đã nối Mosquitto nhưng chưa thấy Pi 5 gửi dữ liệu",
-                "reason": "Mosquitto trên Pi 5 đang chạy nhưng `main.py` trên Pi 5 chưa bật hoặc `robot/settings.yaml` chưa bật `mqtt.enabled: true`.",
-                "suggestion": "Chạy `python3 main.py` trên Pi 5 và kiểm tra log `[MQTT TRACE]`.",
+                "title": t(
+                    "Backend đã nối Mosquitto nhưng chưa thấy Pi 5 gửi dữ liệu",
+                    "Connected to Mosquitto, waiting for Pi 5 telemetry",
+                ),
+                "reason": t(
+                    "Mosquitto trên Pi 5 đang chạy nhưng `main.py` trên Pi 5 chưa bật hoặc `robot/settings.yaml` chưa bật `mqtt.enabled: true`.",
+                    "Mosquitto is running on Pi 5, but `main.py` is not started or `mqtt.enabled` is false in `settings.yaml`.",
+                ),
+                "suggestion": t(
+                    "Chạy `python3 main.py` trên Pi 5 và kiểm tra log `[MQTT TRACE]`.",
+                    "Start `hcrobot.service` on Pi 5 and inspect `[MQTT TRACE]` logs.",
+                ),
             }
         elif not sensors_fresh or not hw_fresh:
             diagnosis = {
                 "has_issue": True,
                 "error_source": "telemetry_stale",
-                "title": "Dữ liệu từ Pi 5 bị gián đoạn / quá cũ (Stale)",
-                "reason": f"Kênh bị trễ: {', '.join(stale_fields) or 'chưa nhận đủ gói telemetry'}. Có thể Wi-Fi Pi 5 chập chờn hoặc main.py bị treo.",
-                "suggestion": "Kiểm tra tín hiệu Wi-Fi Pi 5, tắt Wi-Fi Power Save và xem terminal Pi 5.",
+                "title": t(
+                    "Dữ liệu từ Pi 5 bị gián đoạn / quá cũ (Stale)",
+                    "Pi 5 telemetry is interrupted or stale",
+                ),
+                "reason": t(
+                    f"Kênh bị trễ: {', '.join(stale_fields) or 'chưa nhận đủ gói telemetry'}. Có thể Wi-Fi Pi 5 chập chờn hoặc main.py bị treo.",
+                    f"Stale channels: {', '.join(stale_fields) or 'incomplete telemetry'}. Pi 5 Wi-Fi may be unstable or main.py stalled.",
+                ),
+                "suggestion": t(
+                    "Kiểm tra tín hiệu Wi-Fi Pi 5, tắt Wi-Fi Power Save và xem terminal Pi 5.",
+                    "Check Pi 5 Wi-Fi signal, disable Wi-Fi Power Save, and inspect Pi 5 logs.",
+                ),
             }
         elif missing_fields:
             diagnosis = {
                 "has_issue": True,
                 "error_source": "sensor_missing",
-                "title": f"MQTT chạy ổn nhưng đang thiếu {len(missing_fields)} trường dữ liệu",
-                "reason": f"Thiếu: {', '.join(missing_fields)}",
-                "suggestion": "Kiểm tra dây USB ESP32/RPLiDAR, nguồn Pi 5, hoặc git pull bản robot/mqtt_bridge.py mới để gửi kèm pose.",
+                "title": t(
+                    f"MQTT chạy ổn nhưng đang thiếu {len(missing_fields)} trường dữ liệu",
+                    f"MQTT is running but missing {len(missing_fields)} telemetry field(s)",
+                ),
+                "reason": t(f"Thiếu: {', '.join(missing_fields)}", f"Missing: {', '.join(missing_fields)}"),
+                "suggestion": t(
+                    "Kiểm tra dây USB ESP32/RPLiDAR, nguồn Pi 5, hoặc git pull bản robot/mqtt_bridge.py mới để gửi kèm pose.",
+                    "Check ESP32/RPLiDAR USB cables, Pi 5 power, or update robot/mqtt_bridge.py.",
+                ),
             }
         else:
             diagnosis = {
                 "has_issue": False,
                 "error_source": None,
-                "title": "Toàn bộ luồng MQTT Pi 5 ↔ Mosquitto ↔ Backend hoạt động bình thường",
-                "reason": f"Đủ dữ liệu Pin, Cảm biến, Vị trí ({sensor_hz} Hz).",
+                "title": t(
+                    "Toàn bộ luồng MQTT Pi 5 ↔ Mosquitto ↔ Backend hoạt động bình thường",
+                    "Full MQTT pipeline (Pi 5 ↔ Mosquitto ↔ Backend) is healthy",
+                ),
+                "reason": t(
+                    f"Đủ dữ liệu Pin, Cảm biến, Vị trí ({sensor_hz} Hz).",
+                    f"All Battery, Sensor, and Pose telemetry active ({sensor_hz} Hz).",
+                ),
                 "suggestion": None,
             }
 
@@ -1373,9 +1448,16 @@ class BackendMQTTBridge:
                 "title_en": "1. Pi 5 Sensor & Pose Collect",
                 "status": stage_pi5_collect_status,
                 "summary": (
-                    f"Thiếu {len(missing_fields)} trường: {', '.join(missing_fields[:4])}"
+                    t(
+                        f"Thiếu {len(missing_fields)} trường: {', '.join(missing_fields[:4])}",
+                        f"Missing {len(missing_fields)} fields: {', '.join(missing_fields[:4])}",
+                    )
                     if (stage_pi5_collect_status == "warn" and missing_fields)
-                    else ("Đủ Pin, Cảm biến, Vị trí" if stage_pi5_collect_status == "ok" else "Chưa nhận được gói mới từ Pi 5")
+                    else (
+                        t("Đủ Pin, Cảm biến, Vị trí", "Battery, Sensors & Pose OK")
+                        if stage_pi5_collect_status == "ok"
+                        else t("Chưa nhận được gói mới từ Pi 5", "No recent packet from Pi 5")
+                    )
                 ),
             },
             {
@@ -1384,12 +1466,19 @@ class BackendMQTTBridge:
                 "title_en": "2. Pi 5 → Mosquitto Broker",
                 "status": stage_pi5_broker_status,
                 "summary": (
-                    "Không kiểm tra được (Backend mất kết nối Mosquitto)"
+                    t("Không kiểm tra được (Backend mất kết nối Mosquitto)", "Unavailable (Backend disconnected from Mosquitto)")
                     if not broker_connected
                     else (
-                        f"Online · Pi gửi OK={pi_sent_ok if pi_sent_ok is not None else '—'}, Fail={pi_sent_fail or 0}"
+                        t(
+                            f"Online · Pi gửi OK={pi_sent_ok if pi_sent_ok is not None else '—'}, Fail={pi_sent_fail or 0}",
+                            f"Online · Pi sent OK={pi_sent_ok if pi_sent_ok is not None else '—'}, Fail={pi_sent_fail or 0}",
+                        )
                         if robot_online is True
-                        else (f"LWT OFFLINE ({lwt_reason or 'disconnect'})" if robot_online is False else "Chờ Pi 5 kết nối Mosquitto")
+                        else (
+                            f"LWT OFFLINE ({lwt_reason or 'disconnect'})"
+                            if robot_online is False
+                            else t("Chờ Pi 5 kết nối Mosquitto", "Waiting for Pi 5 to connect to Mosquitto")
+                        )
                     )
                 ),
             },
@@ -1399,9 +1488,15 @@ class BackendMQTTBridge:
                 "title_en": "3. Mosquitto → Backend FastAPI",
                 "status": stage_broker_backend_status,
                 "summary": (
-                    f"Đã nối {self.broker_host}:{self.broker_port} · {sensor_hz} Hz · {sensors_received} sensors / {hardware_received} hw"
+                    t(
+                        f"Đã nối {self.broker_host}:{self.broker_port} · {sensor_hz} Hz · {sensors_received} sensors / {hardware_received} hw",
+                        f"Connected {self.broker_host}:{self.broker_port} · {sensor_hz} Hz · {sensors_received} sensors / {hardware_received} hw",
+                    )
                     if broker_connected
-                    else f"Mất kết nối tới {self.broker_host}:{self.broker_port}"
+                    else t(
+                        f"Mất kết nối tới {self.broker_host}:{self.broker_port}",
+                        f"Disconnected from {self.broker_host}:{self.broker_port}",
+                    )
                 ),
             },
             {
@@ -1410,12 +1505,18 @@ class BackendMQTTBridge:
                 "title_en": "4. QoS 1 Commands & ACK",
                 "status": stage_cmd_status,
                 "summary": (
-                    f"Gửi {commands_sent} · ACK {acks_received}"
-                    + (f" ({round(last_ack_rtt_ms)}ms)" if last_ack_rtt_ms is not None else "")
-                    + (f" · Lỗi {commands_failed}" if commands_failed else "")
-                    + (f" · Fallback {fallback_used}" if fallback_used else "")
+                    t(
+                        f"Gửi {commands_sent} · ACK {acks_received}"
+                        + (f" ({round(last_ack_rtt_ms)}ms)" if last_ack_rtt_ms is not None else "")
+                        + (f" · Lỗi {commands_failed}" if commands_failed else "")
+                        + (f" · Fallback {fallback_used}" if fallback_used else ""),
+                        f"Sent {commands_sent} · ACK {acks_received}"
+                        + (f" ({round(last_ack_rtt_ms)}ms)" if last_ack_rtt_ms is not None else "")
+                        + (f" · Err {commands_failed}" if commands_failed else "")
+                        + (f" · Fallback {fallback_used}" if fallback_used else ""),
+                    )
                     if (commands_sent > 0 or fallback_used > 0)
-                    else "Chưa có lệnh điều khiển nào (sẵn sàng)"
+                    else t("Chưa có lệnh điều khiển nào (sẵn sàng)", "No commands sent yet (ready)")
                 ),
             },
         ]

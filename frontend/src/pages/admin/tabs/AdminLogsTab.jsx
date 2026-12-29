@@ -828,6 +828,9 @@ export const AdminLogsTab = ({ subTabProp = 'operational', onSelectSubTab }) => 
         <AdminRuntimeErrorsView
           language={language}
           formatTimestamp={formatTimestamp}
+          currentPage={currentPage}
+          pageSize={pageSize}
+          onPageChange={handlePageChange}
         />
       ) : (
         <AdminLogsAuditAndChatViews

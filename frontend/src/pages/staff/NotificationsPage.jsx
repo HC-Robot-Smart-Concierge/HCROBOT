@@ -196,7 +196,7 @@ export const NotificationsPage = ({
   ];
 
   return (
-    <div className="staff-page-body flex-1 overflow-y-auto custom-scrollbar p-4 bg-[#FAF6EB] font-sans select-none" style={{ color: '#252823' }}>
+    <div className="staff-page-body flex-1 overflow-y-auto custom-scrollbar p-4 bg-white font-sans select-none" style={{ color: '#252823' }}>
       <StaffPageHeader className="flex flex-wrap items-center justify-between gap-3 mb-4">
         <div>
           <h1>{isEN ? 'Notifications & Alerts' : 'Thông Báo & Cảnh Báo'}</h1>

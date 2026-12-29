@@ -120,10 +120,64 @@ start_zone_filters() {
 trap cleanup EXIT INT TERM
 
 echo "=== [0/6] DON STACK MAPPING/NAVIGATION CU ==="
-# Terminate prior launcher scripts first so their cleanup traps cannot overlap this boot.
-for pid in $(pgrep -u "$UID" -f 'start_wsl_(navigation|slam)\.sh' 2>/dev/null || true); do
-    [ "$pid" = "$$" ] || _stop_pid "$pid" 2
-done
+# Serialize overlapping launches and terminate any previous launcher first so
+# duplicate Nav2/rosbridge stacks cannot exhaust CycloneDDS participant slots.
+exec 9>/tmp/hcrobot-ros2-launcher.lock
+flock -w 30 9 || { echo "ERROR: Launcher khac dang chay qua lau." >&2; exit 1; }
+kill_other_launchers() {
+    local pids=""
+    local pid
+    if [ -r /tmp/hcrobot-ros2-launcher.pid ]; then
+        pid="$(cat /tmp/hcrobot-ros2-launcher.pid 2>/dev/null || true)"
+        if [ -n "$pid" ] && [ "$pid" != "$$" ] && [ "$pid" != "$PPID" ]; then
+            pids="$pid"
+        fi
+    fi
+    for pid in $(pgrep -u "$UID" -f '[/]start_wsl_(navigation|slam)\.sh' 2>/dev/null || true); do
+        if [ "$pid" != "$$" ] && [ "$pid" != "$PPID" ]; then
+            pids="$pids $pid"
+        fi
+    done
+    [ -n "${pids// /}" ] || return 0
+    kill $pids 2>/dev/null || true
+    for _ in 1 2 3 4 5 6; do
+        local alive=""
+        for pid in $pids; do
+            kill -0 "$pid" 2>/dev/null && alive="$alive $pid"
+        done
+        [ -n "${alive// /}" ] || return 0
+        sleep 0.5
+    done
+    kill -9 $pids 2>/dev/null || true
+}
+kill_python_ros_node() {
+    local pattern="$1"
+    local require_port="${2:-0}"
+    local matched=""
+    local pid
+    for pid in $(pgrep -u "$UID" -f "$pattern" 2>/dev/null || true); do
+        if ! grep -zFxq "ROS_DOMAIN_ID=$ROS_DOMAIN_ID" "/proc/$pid/environ" 2>/dev/null; then
+            continue
+        fi
+        if [ "$require_port" = "1" ] && ! grep -zFxq "ROSBRIDGE_PORT=$ROSBRIDGE_PORT" "/proc/$pid/environ" 2>/dev/null; then
+            continue
+        fi
+        matched="$matched $pid"
+    done
+    [ -n "${matched// /}" ] || return 0
+    kill $matched 2>/dev/null || true
+    for _ in 1 2 3; do
+        local alive=""
+        for pid in $matched; do
+            kill -0 "$pid" 2>/dev/null && alive="$alive $pid"
+        done
+        [ -n "${alive// /}" ] || return 0
+        sleep 0.5
+    done
+    kill -9 $matched 2>/dev/null || true
+}
+kill_other_launchers
+printf '%s' "$$" > /tmp/hcrobot-ros2-launcher.pid
 pkill -f "[f]rontier_explorer.py" 2>/dev/null || true
 pkill -INT -f "[l]ocalization_manager.py" 2>/dev/null || true
 pkill -TERM -f "[l]ocalization_manager.py" 2>/dev/null || true
@@ -132,35 +186,19 @@ killall -q rosbridge_websocket foxglove_bridge async_slam_toolbox_node robot_sta
   map_server amcl controller_server planner_server behavior_server bt_navigator \
   waypoint_follower lifecycle_manager component_container_isolated 2>/dev/null || true
 pkill -f "[r]os2 launch rosbridge_server" 2>/dev/null || true
-# The Jazzy websocket executable is hosted by python3. Orphans otherwise
-# survive killall and each restart leaves another server retrying the same port.
-for pid in $(pgrep -u "$UID" -f '[/]rosbridge_server/rosbridge_websocket --ros-args' 2>/dev/null || true); do
-    if grep -zFxq "ROSBRIDGE_PORT=$ROSBRIDGE_PORT" "/proc/$pid/environ" 2>/dev/null &&
-       grep -zFxq "ROS_DOMAIN_ID=$ROS_DOMAIN_ID" "/proc/$pid/environ" 2>/dev/null; then
-        kill "$pid" 2>/dev/null || true
-    fi
-done
+# Both rosbridge_websocket and rosapi_node are hosted by python3 in Jazzy.
+# Without killing both, orphans leak DDS participant slots across restarts.
+kill_python_ros_node '[/]rosbridge_server/rosbridge_websocket --ros-args' 1
+kill_python_ros_node '[/]rosapi/rosapi_node --ros-args' 0
 pkill -f "[r]os2 launch foxglove_bridge" 2>/dev/null || true
 pkill -f '/[r]osapi/rosapi_node' 2>/dev/null || true
 pkill -f "lidar_ws_to_ros2.py" 2>/dev/null || true
 pkill -f "[z]one_filters_launch.py" 2>/dev/null || true
 pkill -f "costmap_filter_info_server" 2>/dev/null || true
 pkill -f "lifecycle_manager_costmap_filters" 2>/dev/null || true
-pkill -f "_ros2_daemon" 2>/dev/null || true
-sleep 0.8
-# Escalate to SIGKILL for wedged C++/DDS nodes (e.g. lifecycle_manager) and clear stale SHM locks.
-killall -9 rosbridge_websocket foxglove_bridge async_slam_toolbox_node robot_state_publisher \
-  map_server amcl controller_server planner_server behavior_server bt_navigator \
-  waypoint_follower lifecycle_manager component_container_isolated 2>/dev/null || true
-pkill -9 -f '[f]rontier_explorer.py|[l]ocalization_manager.py|[n]avigation_launch.py|[z]one_filters_launch.py|[l]idar_ws_to_ros2.py|[c]ostmap_filter_info_server|[l]ifecycle_manager_costmap_filters|/[r]os2 launch (rosbridge_server|foxglove_bridge)|/[r]osapi/rosapi_node|/[r]osbridge_websocket|_ros2_daemon' 2>/dev/null || true
-fuser -k -9 "${ROSBRIDGE_PORT}/tcp" "${FOXGLOVE_PORT}/tcp" 2>/dev/null || true
-rm -f /dev/shm/fastrtps_* /dev/shm/sem.fastrtps_* 2>/dev/null || true
-for _wait_port in $(seq 1 30); do
-    _ports_busy || break
-    sleep 0.1
-done
-stop_robot || true
-sleep 0.3
+sleep 1
+flock -u 9
+exec 9>&-
 
 echo "=== NAP VUNG CAM VA VUNG GIAM TOC ==="
 # Chờ các mask server active trước khi mở Navigation. Thử lại nếu DDS
@@ -200,11 +238,11 @@ HCROBOT_DIFF_MAX_PWM="${HCROBOT_DIFF_MAX_PWM:-57}" \
 HCROBOT_NAV_MAX_LINEAR_SPEED="${HCROBOT_NAV_MAX_LINEAR_SPEED:-0.15}" \
 HCROBOT_CMD_VEL_MODE="${HCROBOT_CMD_VEL_MODE:-straight}" \
 HCROBOT_TELEOP_TURN_PWM="${HCROBOT_TELEOP_TURN_PWM:-40}" \
-HCROBOT_NAV_TURN_PWM="${HCROBOT_NAV_TURN_PWM:-34}" \
+HCROBOT_NAV_TURN_PWM="${HCROBOT_NAV_TURN_PWM:-40}" \
 HCROBOT_TURN_PULSE_ON_SEC="${HCROBOT_TURN_PULSE_ON_SEC:-0.25}" \
-HCROBOT_NAV_TURN_PULSE_ON_SEC="${HCROBOT_NAV_TURN_PULSE_ON_SEC:-0.10}" \
+HCROBOT_NAV_TURN_PULSE_ON_SEC="${HCROBOT_NAV_TURN_PULSE_ON_SEC:-0.20}" \
 HCROBOT_TURN_PULSE_OFF_SEC="${HCROBOT_TURN_PULSE_OFF_SEC:-0.50}" \
-HCROBOT_NAV_TURN_PULSE_OFF_SEC="${HCROBOT_NAV_TURN_PULSE_OFF_SEC:-0.90}" \
+HCROBOT_NAV_TURN_PULSE_OFF_SEC="${HCROBOT_NAV_TURN_PULSE_OFF_SEC:-0.65}" \
 HCROBOT_NAV_TURN_REPEAT_REST_SEC="${HCROBOT_NAV_TURN_REPEAT_REST_SEC:-0.50}" \
 HCROBOT_SCAN_MAX_TURN_DPS="${HCROBOT_SCAN_MAX_TURN_DPS:-15}" \
 HCROBOT_ENCODER_EXCLUDE="${HCROBOT_ENCODER_EXCLUDE-m1,m3}" \
@@ -216,7 +254,7 @@ sleep 2
 echo "=== [4c/6] LOCALIZATION MANAGER (KHOA TU HANH TOI KHI LIDAR KHOP BAN DO) ==="
 # Chay TRUOC Nav2: AMCL vua active la thu ngay vi tri luu lan truoc (robot/maps/last_pose/)
 # va xac minh bang LiDAR. Trang thai: /localization/state - Web hien thi.
-HCROBOT_LOC_LOST_SEC="${HCROBOT_LOC_LOST_SEC:-1.5}" \
+HCROBOT_LOC_LOST_SEC="${HCROBOT_LOC_LOST_SEC:-2.5}" \
 python3 "$SCRIPT_DIR/localization_manager.py" --ros-args \
   -p map_name:="$(basename "${MAP_YAML%.yaml}")" &
 LOC_PID=$!

@@ -75,8 +75,8 @@ export const AuroraHeader = ({
 
   return (
     <header
-      className={`w-full flex items-center justify-between px-4 md:px-8 select-none shrink-0 sticky top-0 z-30 font-sans mobile-safe-header pt-10 md:pt-2.5 pb-2.5 border-b border-[#E8DCC6]/70 bg-[#FCFAF4]/95 backdrop-blur-md ${
-        referenceLayout ? 'bg-[#FCFAF4]' : ''
+      className={`w-full flex items-center justify-between px-4 md:px-8 select-none shrink-0 sticky top-0 z-30 font-sans mobile-safe-header pt-10 md:pt-2.5 pb-2.5 border-b border-[#E8DCC6]/70 bg-white/95 backdrop-blur-md ${
+        referenceLayout ? 'bg-white' : ''
       }`}
     >
       {/* Hotel & System Breadcrumb */}

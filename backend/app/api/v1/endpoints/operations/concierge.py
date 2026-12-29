@@ -52,7 +52,7 @@ async def get_concierge_dashboard(
     sr_repo: SupportRequestRepository = Depends(get_support_request_repository),
 ):
     """
-    Truy vấn phiên hỗ trợ trực tuyến (Live Call / Video Assistance) mới nhất khi khách hàng tương tác với Robot Kiosk:
+    Truy vấn phiên hỗ trợ trực tuyến (Live Call / Video Assistance) mới nhất khi khách hàng tương tác với Robot:
     - Cuộc gọi video cần nhân viên can thiệp trực tiếp (Human-in-the-loop)
     - Tự động đóng các phiên gọi nhỡ / quá hạn (> 5 phút không ai nhấc máy)
     - Chỉ trả về cuộc gọi đang thực sự kết nối hoặc đang reo chuông
@@ -96,7 +96,7 @@ async def get_concierge_dashboard(
     response_model=ConciergeLiveRequestResponse,
     status_code=status.HTTP_201_CREATED,
     tags=TAG_CONCIERGE,
-    summary="Khởi tạo phiên hỗ trợ Live Call / Video Call từ Robot Kiosk",
+    summary="Khởi tạo phiên hỗ trợ Live Call / Video Call từ Robot",
 )
 @router.post(
     "/concierge/calls",
@@ -112,7 +112,7 @@ async def create_concierge_live_request(
     db: AsyncSession = Depends(get_db),
 ):
     """
-    Robot Kiosk hoặc ứng dụng khách phát tín hiệu cần nhân viên Concierge can thiệp hỗ trợ trực tuyến:
+    Robot hoặc ứng dụng khách phát tín hiệu cần nhân viên Concierge can thiệp hỗ trợ trực tuyến:
     - Khởi tạo cuộc gọi Video Call hai chiều
     - Tự động tạo bản ghi SupportRequest và HumanSupportSession liên kết
     - Phát thông báo LiveAssistance tới Dashboard Concierge
@@ -220,7 +220,7 @@ async def get_concierge_request(
 ):
     """
     ### Mô tả nghiệp vụ:
-    Tra cứu chi tiết một phiên gọi hỗ trợ trực tiếp Concierge / Robot Kiosk theo `request_id` (ID hệ thống hoặc mã `ticket_code` như `CCG-12345`).
+    Tra cứu chi tiết một phiên gọi hỗ trợ trực tiếp Concierge / Robot theo `request_id` (ID hệ thống hoặc mã `ticket_code` như `CCG-12345`).
     """
     request = await sr_repo.get_by_id_or_code(request_id)
     if not request:
@@ -291,7 +291,7 @@ async def list_concierge_emotion_alerts(
     status_q: Optional[str] = Query(None, alias="status", description="Lọc theo trạng thái: Pending, In Progress, Completed"),
     sr_repo: SupportRequestRepository = Depends(get_support_request_repository),
 ):
-    """Truy vấn danh sách cảnh báo khi khách hàng có biểu cảm khó chịu từ Camera AI Kiosk hoặc nhân viên Concierge."""
+    """Truy vấn danh sách cảnh báo khi khách hàng có biểu cảm khó chịu từ Camera AI Robot hoặc nhân viên Concierge."""
     return await sr_repo.list_concierge_emotion_alerts(status=status_q)
 
 
@@ -307,7 +307,7 @@ async def create_concierge_emotion_alert(
     sr_repo: SupportRequestRepository = Depends(get_support_request_repository),
     db: AsyncSession = Depends(get_db),
 ):
-    """Tiếp nhận cảnh báo từ Camera AI Robot Kiosk hoặc ghi nhận trực tiếp để bộ phận Concierge tiếp cận hỗ trợ khách."""
+    """Tiếp nhận cảnh báo từ Camera AI Robot hoặc ghi nhận trực tiếp để bộ phận Concierge tiếp cận hỗ trợ khách."""
     cutoff = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(seconds=90)
     existing = await sr_repo.find_recent_emotion_alert(req_in.location, since=cutoff)
     if existing:

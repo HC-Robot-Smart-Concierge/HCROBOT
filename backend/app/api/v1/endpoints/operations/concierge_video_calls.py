@@ -230,7 +230,7 @@ async def video_call_signaling_endpoint(
 ):
     """
     Kênh Signaling WebSocket thời gian thực trao đổi SDP Offer/Answer, ICE Candidate
-    và trạng thái media (camera, mic, chuông gọi) giữa Robot Kiosk và Web Concierge.
+    và trạng thái media (camera, mic, chuông gọi) giữa Màn hình Robot và Web Concierge.
     """
     clean_session = session_id.strip()
     await _resolve_video_call_aliases(clean_session)

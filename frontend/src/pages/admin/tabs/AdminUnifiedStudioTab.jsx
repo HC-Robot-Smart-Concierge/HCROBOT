@@ -867,7 +867,7 @@ export const AdminUnifiedStudioTab = ({ onSwitchToCamera }) => {
   };
 
   return (
-    <div className="w-full h-full flex flex-col overflow-hidden select-none" style={{ backgroundColor: '#FAF6EB', color: '#94A3B8' }}>
+    <div className="w-full h-full flex flex-col overflow-hidden select-none" style={{ backgroundColor: '#FFFFFF', color: '#94A3B8' }}>
       {/* 1. COMPACT STUDIO HEADER - seamlessly aligned with sidebar brand header */}
       <div
         className="h-16 border-b px-5 shrink-0 flex items-center justify-between gap-3 text-xs"

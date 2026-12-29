@@ -290,10 +290,10 @@ async def extract_service_intent(request: IntentRequest, db: AsyncSession = Depe
         )
 
 
-@router.post("/session/turn", summary="Ghi nhận các lượt hội thoại xử lý cục bộ trên Kiosk vào lịch sử phiên")
+@router.post("/session/turn", summary="Ghi nhận các lượt hội thoại xử lý cục bộ trên Màn hình Robot vào lịch sử phiên")
 async def record_session_turns_endpoint(request: SessionTurnsRequest):
     """
-    Ghi nhận các lượt hội thoại xử lý cục bộ tại Kiosk (chọn phương án taxi, hỏi hỗ trợ thêm, cảm ơn/tạm biệt...)
+    Ghi nhận các lượt hội thoại xử lý cục bộ tại Màn hình Robot (chọn phương án taxi, hỏi hỗ trợ thêm, cảm ơn/tạm biệt...)
     vào RAM của session theo đúng thứ tự thời gian để được đóng gói đầy đủ khi flush xuống CSDL.
     """
     sid = request.session_id or "default_session"

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from 'react';
-import { Bot, ChevronDown, Gauge, Layers, LocateFixed, Map as MapIcon, Square, Workflow, X } from 'lucide-react';
+import { Bot, ChevronDown, Gauge, Layers, LocateFixed, Map as MapIcon, Square, Undo2, Workflow, X } from 'lucide-react';
 import { SCHEMATIC_ANNOTATIONS } from './physicalMapSchematicAnnotations';
 import { ConnectionButton } from './RobotConnection';
 import { EcoButton } from './RobotEco';
@@ -21,6 +21,7 @@ export function PhysicalMapToolbar({
   onFocusRobot, navigating, onStop, piNav = false,
   connection, networkOpen, networkTrigger, onNetwork, heatmap,
   ecoOpen, ecoTrigger, onEco,
+  canUndo = false, undoCount = 0, onUndo = null,
 }) {
   const legend = useRef(null);
   const text = (vn, en) => vi ? vn : en;
@@ -71,6 +72,22 @@ export function PhysicalMapToolbar({
           ))}
         </ul>
       </details>}
+      {onUndo && (
+        <button
+          type="button"
+          onClick={onUndo}
+          disabled={!canUndo}
+          title={text('Hoàn tác chỉnh sửa vừa rồi (Ctrl+Z)', 'Undo last edit (Ctrl+Z)')}
+          aria-label={text('Hoàn tác chỉnh sửa', 'Undo edit')}
+        >
+          <Undo2 size={15} />
+          <span className="pm-label">
+            {undoCount > 0
+              ? `${text('Hoàn tác', 'Undo')} (${undoCount})`
+              : text('Hoàn tác', 'Undo')}
+          </span>
+        </button>
+      )}
       <div className="pm-robot">
         <button type="button" onClick={onSystem} title={robotId + ' · ' + system}
           className="pm-robot-status" data-status={status}>

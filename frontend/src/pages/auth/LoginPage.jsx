@@ -107,7 +107,7 @@ export const LoginPage = ({ onLoginSuccess = () => {}, onBackToHome = () => {}, 
   };
 
   return (
-    <div className="w-full h-full min-h-screen bg-[#F7F3EA] flex flex-col justify-between font-sans select-none overflow-y-auto custom-scrollbar px-4 md:px-6 mobile-safe-header pt-10 pb-6 text-[#252823]">
+    <div className="w-full h-full min-h-screen bg-white flex flex-col justify-between font-sans select-none overflow-y-auto custom-scrollbar px-4 md:px-6 mobile-safe-header pt-10 pb-6 text-[#252823]">
       {/* Top Header */}
       <div className="max-w-md w-full mx-auto flex items-center justify-between py-2">
         <button

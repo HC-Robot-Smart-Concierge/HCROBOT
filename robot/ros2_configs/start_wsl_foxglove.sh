@@ -25,20 +25,20 @@ if { [ "$MODE" = "mapping" ] || [ "$MODE" = "MAPPING" ]; } \
     MAPPING_RUNNING=true
 fi
 
-# Serialize rapid launch requests so concurrent cleanups never collide.
-exec 9>/tmp/hcrobot-wsl-launch.lock
-flock -w 25 9 || true
+port_open() {
+    timeout 1 bash -c "echo >/dev/tcp/127.0.0.1/$1" 2>/dev/null
+}
 
 if [ "$MAPPING_RUNNING" = true ]; then
     echo "MAPPING dang chay: giu nguyen pose graph va occupancy map hien tai."
 
-    if ! (echo >/dev/tcp/127.0.0.1/"$ROSBRIDGE_PORT") 2>/dev/null; then
+    if ! port_open "$ROSBRIDGE_PORT"; then
         pkill -f '[r]os2 launch rosbridge_server' 2>/dev/null || true
         pkill -f '/[r]osapi/rosapi_node' 2>/dev/null || true
         nohup ros2 launch rosbridge_server rosbridge_websocket_launch.xml \
           port:="$ROSBRIDGE_PORT" >/tmp/hcrobot-rosbridge.log 2>&1 &
     fi
-    if ! (echo >/dev/tcp/127.0.0.1/"$FOXGLOVE_PORT") 2>/dev/null; then
+    if ! port_open "$FOXGLOVE_PORT"; then
         pkill -f '[r]os2 launch foxglove_bridge' 2>/dev/null || true
         nohup ros2 launch foxglove_bridge foxglove_bridge_launch.xml \
           port:="$FOXGLOVE_PORT" address:=0.0.0.0 use_sim_time:=False \
@@ -61,13 +61,7 @@ fi
 
 echo "Dang cho Rosbridge :$ROSBRIDGE_PORT va Foxglove :$FOXGLOVE_PORT..."
 for _attempt in $(seq 1 45); do
-    if [ -n "$LAUNCH_PID" ] && ! kill -0 "$LAUNCH_PID" 2>/dev/null; then
-        echo "ERROR: Tien trinh ROS 2 da thoat som khi khoi dong." >&2
-        exit 1
-    fi
-    if { [ -z "$READY_TOKEN" ] || [ "$(cat /tmp/hcrobot-runtime-ready 2>/dev/null)" = "$READY_TOKEN" ]; } \
-      && (echo >/dev/tcp/127.0.0.1/"$ROSBRIDGE_PORT") 2>/dev/null \
-      && (echo >/dev/tcp/127.0.0.1/"$FOXGLOVE_PORT") 2>/dev/null; then
+    if port_open "$ROSBRIDGE_PORT" && port_open "$FOXGLOVE_PORT"; then
         echo "READY: rosbridge=ws://127.0.0.1:$ROSBRIDGE_PORT foxglove=ws://127.0.0.1:$FOXGLOVE_PORT"
         flock -u 9 2>/dev/null || true
         exec 9>&-

@@ -606,8 +606,11 @@ async def get_robot_hardware_status(
     camera_port: int = 8554,
     robot_id: Optional[str] = None,
     eco_profile: Optional[str] = None,
+    lang: str = "vi",
 ):
     """Kiểm tra song song Pi 5 (LiDAR, ESP32, Sonar/IMU/Encoder, Motor, Power) và Camera Stream, kèm đo RTT."""
+    is_en = (lang or "").strip().lower().startswith("en")
+    t = lambda vi_text, en_text: en_text if is_en else vi_text
     host = (target_ip or "").strip() or _default_pi5_host()
     hw_url = f"http://{host}:{api_port}/api/v1/system/hardware_status"
     cam_url = f"http://{host}:{camera_port}/health"
@@ -693,8 +696,11 @@ async def get_robot_hardware_status(
             "speed": None,
             "latency_ms": None,
             "endpoint": None,
-            "metrics": ["Cần cập nhật Pi 5"],
-            "detail": "Cần đồng bộ lidar_service.py mới lên Pi 5 để đọc tên & tốc độ Wi-Fi.",
+            "metrics": [t("Cần cập nhật Pi 5", "Pi 5 update needed")],
+            "detail": t(
+                "Cần đồng bộ lidar_service.py mới lên Pi 5 để đọc tên & tốc độ Wi-Fi.",
+                "Sync the latest lidar_service.py to Pi 5 to read Wi-Fi name and speed.",
+            ),
         })
     else:
         wifi_dict: dict[str, Any] = raw_wifi if isinstance(raw_wifi, dict) else {}
@@ -738,15 +744,19 @@ async def get_robot_hardware_status(
             "band": wifi_dict.get("band") if wifi_conn else None,
             "metrics": wifi_metrics,
             "detail": (
-                f"Tín hiệu Wi-Fi yếu ({wifi_ssid or 'Wi-Fi'})"
+                t(f"Tín hiệu Wi-Fi yếu ({wifi_ssid or 'Wi-Fi'})", f"Weak Wi-Fi signal ({wifi_ssid or 'Wi-Fi'})")
                 if wifi_weak
                 else (
-                    f"Đang kết nối mạng {wifi_ssid}"
+                    t(f"Đang kết nối mạng {wifi_ssid}", f"Connected to {wifi_ssid}")
                     if (wifi_conn and wifi_ssid)
                     else (
-                        "Wi-Fi đã kết nối"
+                        t("Wi-Fi đã kết nối", "Wi-Fi connected")
                         if wifi_conn
-                        else ("Pi 5 ngoại tuyến — không đọc được trạng thái Wi-Fi" if not pi_online else "Pi 5 chưa kết nối Wi-Fi")
+                        else (
+                            t("Pi 5 ngoại tuyến — không đọc được trạng thái Wi-Fi", "Pi 5 offline — unable to read Wi-Fi status")
+                            if not pi_online
+                            else t("Pi 5 chưa kết nối Wi-Fi", "Pi 5 is not connected to Wi-Fi")
+                        )
                     )
                 )
             ),
@@ -772,9 +782,16 @@ async def get_robot_hardware_status(
         "endpoint": f"{host}:{api_port}",
         "metrics": pi_metrics,
         "detail": (
-            "Đang có cảnh báo sụt áp (Undervoltage)"
+            t("Đang có cảnh báo sụt áp (Undervoltage)", "Undervoltage warning active")
             if (pi_online and undervoltage)
-            else (f"Phản hồi ổn định ({host}:{api_port})" if pi_online else f"Không kết nối được tới {host}:{api_port} ({hw_err or 'timeout'})")
+            else (
+                t(f"Phản hồi ổn định ({host}:{api_port})", f"Healthy response ({host}:{api_port})")
+                if pi_online
+                else t(
+                    f"Không kết nối được tới {host}:{api_port} ({hw_err or 'timeout'})",
+                    f"Unable to reach {host}:{api_port} ({hw_err or 'timeout'})",
+                )
+            )
         ),
         "raw": {"power": power_info, "battery": battery_info},
     })
@@ -798,7 +815,7 @@ async def get_robot_hardware_status(
     if lidar_baud:
         lidar_metrics.append(f"{lidar_baud} baud")
     if lidar_age is not None:
-        lidar_metrics.append(f"trễ {lidar_age}s")
+        lidar_metrics.append(t(f"trễ {lidar_age}s", f"delay {lidar_age}s"))
     devices.append({
         "id": "lidar",
         "name": "RPLiDAR 360°",
@@ -810,11 +827,15 @@ async def get_robot_hardware_status(
         "endpoint": lidar.get("port"),
         "metrics": lidar_metrics,
         "detail": (
-            f"Đang quét 360° ({lidar_pts} điểm/vòng)"
+            t(f"Đang quét 360° ({lidar_pts} điểm/vòng)", f"Scanning 360° ({lidar_pts} pts/rev)")
             if lidar_live
             else (
                 lidar.get("last_error")
-                or ("Đã mở cổng Serial nhưng chưa nhận được vòng quét" if lidar_conn else ("Pi 5 ngoại tuyến" if not pi_online else "Chưa kết nối LiDAR"))
+                or (
+                    t("Đã mở cổng Serial nhưng chưa nhận được vòng quét", "Serial port open, waiting for scan frames")
+                    if lidar_conn
+                    else (t("Pi 5 ngoại tuyến", "Pi 5 offline") if not pi_online else t("Chưa kết nối LiDAR", "LiDAR not connected"))
+                )
             )
         ),
     })
@@ -842,7 +863,7 @@ async def get_robot_hardware_status(
     if cam_webrtc is not None:
         cam_metrics.append("WebRTC + MJPEG" if cam_webrtc else "MJPEG")
     if isinstance(cam_age, (int, float)):
-        cam_metrics.append(f"ảnh {cam_age}s")
+        cam_metrics.append(t(f"ảnh {cam_age}s", f"frame {cam_age}s"))
     devices.append({
         "id": "camera",
         "name": "Camera Pi 5 (USB/CSI)",
@@ -854,12 +875,15 @@ async def get_robot_hardware_status(
         "endpoint": f"{host}:{camera_port}",
         "metrics": cam_metrics,
         "detail": (
-            f"Đang phát hình ({cam_res or 'active'})"
+            t(f"Đang phát hình ({cam_res or 'active'})", f"Streaming video ({cam_res or 'active'})")
             if cam_live
             else (
-                "Service camera online nhưng chưa có khung hình mới"
+                t("Service camera online nhưng chưa có khung hình mới", "Camera service online, no recent frame")
                 if cam_online
-                else f"Không kết nối được service camera ({host}:{camera_port}: {cam_err or 'timeout'})"
+                else t(
+                    f"Không kết nối được service camera ({host}:{camera_port}: {cam_err or 'timeout'})",
+                    f"Unable to reach camera service ({host}:{camera_port}: {cam_err or 'timeout'})",
+                )
             )
         ),
     })
@@ -876,8 +900,11 @@ async def get_robot_hardware_status(
             "speed": None,
             "latency_ms": None,
             "endpoint": None,
-            "metrics": ["Cần cập nhật Pi 5"],
-            "detail": "Pi 5 đang chạy bản lidar_service cũ chưa có endpoint /system/hardware_status.",
+            "metrics": [t("Cần cập nhật Pi 5", "Pi 5 update needed")],
+            "detail": t(
+                "Pi 5 đang chạy bản lidar_service cũ chưa có endpoint /system/hardware_status.",
+                "Pi 5 is running an older lidar_service without /system/hardware_status.",
+            ),
         })
     else:
         esp_dict: dict[str, Any] = esp if isinstance(esp, dict) else {}
@@ -927,13 +954,16 @@ async def get_robot_hardware_status(
         if esp_dict.get("port"):
             esp_metrics.append(str(esp_dict["port"]))
         if esp_age is not None:
-            esp_metrics.append(f"trễ {esp_age}s")
+            esp_metrics.append(t(f"trễ {esp_age}s", f"delay {esp_age}s"))
         sub_devices = [
             {
                 "id": "sonar",
                 "name": "Sonar",
                 "ok": sonar_live_flag,
-                "label": f"{sonar_active_count}/{sonar.get('total_count', 4)} mắt" if (esp_live or sonar_live_flag) else "Offline",
+                "label": t(
+                    f"{sonar_active_count}/{sonar.get('total_count', 4)} mắt",
+                    f"{sonar_active_count}/{sonar.get('total_count', 4)} sensors",
+                ) if (esp_live or sonar_live_flag) else "Offline",
             },
             {
                 "id": "imu",
@@ -945,7 +975,10 @@ async def get_robot_hardware_status(
                 "id": "encoders",
                 "name": "Encoder",
                 "ok": bool(encoders.get("live")),
-                "label": f"{encoders.get('channels', 4)} bánh" if encoders.get("live") else "Offline",
+                "label": t(
+                    f"{encoders.get('channels', 4)} bánh",
+                    f"{encoders.get('channels', 4)} wheels",
+                ) if encoders.get("live") else "Offline",
             },
         ]
         devices.append({
@@ -962,12 +995,12 @@ async def get_robot_hardware_status(
             "sonar_distances": sonar_distances,
             "sonar_thresholds": sonar_thresholds,
             "detail": (
-                "Đang nhận dữ liệu cảm biến từ ESP32"
+                t("Đang nhận dữ liệu cảm biến từ ESP32", "Receiving live sensor packets from ESP32")
                 if esp_live
                 else (
-                    "Đã mở cổng Serial nhưng chưa nhận được gói tin mới"
+                    t("Đã mở cổng Serial nhưng chưa nhận được gói tin mới", "Serial port open, waiting for packets")
                     if esp_conn
-                    else ("Pi 5 ngoại tuyến" if not pi_online else "Chưa kết nối cổng Serial ESP32")
+                    else (t("Pi 5 ngoại tuyến", "Pi 5 offline") if not pi_online else t("Chưa kết nối cổng Serial ESP32", "ESP32 serial port disconnected"))
                 )
             ),
         })
@@ -977,15 +1010,18 @@ async def get_robot_hardware_status(
     if pi_online and motor is None and legacy_mode:
         devices.append({
             "id": "motor",
-            "name": "Động cơ L298N (GPIO)",
+            "name": t("Động cơ L298N (GPIO)", "L298N Motor (GPIO)"),
             "category": "actuator",
             "connected": False,
             "status": "unknown",
             "speed": None,
             "latency_ms": None,
             "endpoint": None,
-            "metrics": ["Cần cập nhật Pi 5"],
-            "detail": "Cần đồng bộ lidar_service.py mới lên Pi 5 để đọc trạng thái GPIO L298N.",
+            "metrics": [t("Cần cập nhật Pi 5", "Pi 5 update needed")],
+            "detail": t(
+                "Cần đồng bộ lidar_service.py mới lên Pi 5 để đọc trạng thái GPIO L298N.",
+                "Sync the latest lidar_service.py to Pi 5 to read L298N GPIO status.",
+            ),
         })
     else:
         motor = motor or {}
@@ -1001,7 +1037,7 @@ async def get_robot_hardware_status(
             motor_metrics.append(str(motor["motion"]))
         devices.append({
             "id": "motor",
-            "name": "Động cơ L298N (GPIO)",
+            "name": t("Động cơ L298N (GPIO)", "L298N Motor (GPIO)"),
             "category": "actuator",
             "connected": motor_conn,
             "status": "online" if motor_conn else ("degraded" if motor_mock else "offline"),
@@ -1010,12 +1046,12 @@ async def get_robot_hardware_status(
             "endpoint": f"gpiochip{motor['gpio_chip']}" if motor.get("gpio_chip") is not None else None,
             "metrics": motor_metrics,
             "detail": (
-                "GPIO thật sẵn sàng điều khiển 4 bánh"
+                t("GPIO thật sẵn sàng điều khiển 4 bánh", "Hardware GPIO ready for 4-wheel drive")
                 if motor_conn
                 else (
-                    "Đang chạy chế độ giả lập (Mock)"
+                    t("Đang chạy chế độ giả lập (Mock)", "Running in Mock simulation mode")
                     if motor_mock
-                    else ("Pi 5 ngoại tuyến" if not pi_online else "Chưa khởi tạo MotorController")
+                    else (t("Pi 5 ngoại tuyến", "Pi 5 offline") if not pi_online else t("Chưa khởi tạo MotorController", "MotorController not initialized"))
                 )
             ),
         })
@@ -1060,8 +1096,8 @@ async def get_robot_mqtt_status(robot_id: Optional[str] = None):
     summary="Xem Telemetry Trace Log & chẩn đoán luồng MQTT (Pi 5 <-> Mosquitto <-> Backend)",
     dependencies=[Depends(require_admin_fast)],
 )
-async def get_robot_telemetry_trace(robot_id: Optional[str] = None):
-    return mqtt_bridge.get_diagnostics(robot_id=robot_id)
+async def get_robot_telemetry_trace(robot_id: Optional[str] = None, lang: str = "vi"):
+    return mqtt_bridge.get_diagnostics(robot_id=robot_id, lang=lang)
 
 
 class RobotStuckAlertRequest(BaseModel):

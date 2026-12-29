@@ -95,7 +95,7 @@ export default function PhysicalMapTelemetryTracePanel({ language = 'VI' }) {
       if (manual) setRefreshing(true);
 
       try {
-        const res = await fetch('/api/v1/operations/robot/telemetry-trace', {
+        const res = await fetch(`/api/v1/operations/robot/telemetry-trace?lang=${isEn ? 'en' : 'vi'}`, {
           headers: getAuthHeaders(),
           cache: 'no-store',
         });

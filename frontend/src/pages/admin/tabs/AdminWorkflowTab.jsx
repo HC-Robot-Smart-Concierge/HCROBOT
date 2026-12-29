@@ -301,7 +301,7 @@ export const AdminWorkflowTab = () => {
 
       <div
         className="px-3 sm:px-5 py-2 border-b flex flex-wrap items-center justify-between gap-2 shrink-0 select-none"
-        style={{ minHeight: 'var(--admin-header-height, 4rem)', backgroundColor: '#FAF6EB', borderColor: 'var(--admin-header-border, #E2D8C8)' }}
+        style={{ minHeight: 'var(--admin-header-height, 4rem)', backgroundColor: '#FFFFFF', borderColor: 'var(--admin-header-border, #E2D8C8)' }}
       >
         <div role="group" aria-label={rc('Workflow views')} className="flex flex-wrap items-center gap-1.5">
           {[
@@ -346,7 +346,7 @@ export const AdminWorkflowTab = () => {
         <div className="flex-1 min-h-0 overflow-hidden">
           <Suspense
             fallback={
-              <div className="flex h-full items-center justify-center text-xs font-semibold text-[#4E4A42]" style={{ backgroundColor: '#FAF6EB' }}>
+              <div className="flex h-full items-center justify-center text-xs font-semibold text-[#4E4A42]" style={{ backgroundColor: '#FFFFFF' }}>
                 {vi ? 'Đang tải trình mô phỏng…' : 'Loading simulator…'}
               </div>
             }
@@ -371,11 +371,11 @@ export const AdminWorkflowTab = () => {
           </Suspense>
         </div>
       ) : activeView === 'history' ? (
-        <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-4 sm:p-5" style={{ backgroundColor: '#FAF6EB' }}>
+        <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-4 sm:p-5" style={{ backgroundColor: '#FFFFFF' }}>
           <WorkflowRunHistory />
         </div>
       ) : (
-        <div className="flex-1 min-h-0 flex flex-col overflow-hidden" style={{ backgroundColor: '#FAF6EB' }}>
+        <div className="flex-1 min-h-0 flex flex-col overflow-hidden" style={{ backgroundColor: '#FFFFFF' }}>
           <div ref={listScrollRef} className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-4 sm:p-5 space-y-4">
           <WorkflowCurrentStatus current={currentWorkflows} onViewWorkflow={handleViewWorkflow} />
           <WorkflowRunsPanel key={startedRunId || 'latest'} runId={startedRunId || undefined} />

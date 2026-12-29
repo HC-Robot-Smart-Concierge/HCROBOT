@@ -4,11 +4,17 @@ from __future__ import annotations
 
 import importlib
 import json
+import math
 import os
 import threading
 import time
 import uuid
 from typing import Any, Optional
+
+CLOCK_PROBE_MAX_RTT_SEC = 0.45
+CLOCK_PROBE_MAX_SKEW_SEC = 30.0
+CLOCK_PROBE_REFRESH_SEC = 5.0
+CLOCK_ANCHOR_TTL_SEC = 15.0
 
 mqtt: Any = None
 try:
@@ -93,6 +99,10 @@ class Ros2MqttMotionClient:
         self._sent_at = {}
         self._ack_rtt_ms = None
         self._ack_at = 0.0
+        self._clock_anchor: Optional[float] = None
+        self._clock_synced_at = 0.0
+        self._clock_probe_pending: Optional[tuple[str, float]] = None
+        self._next_clock_probe_at = 0.0
         self.source = "manual"
         self.on_override = None
 
@@ -173,6 +183,63 @@ class Ros2MqttMotionClient:
             client.publish(self.topic("vision/request"), json.dumps({"ts": time.time()}),
                            qos=0, retain=False)
 
+    def _reset_clock_locked(self) -> None:
+        self._clock_anchor = None
+        self._clock_synced_at = 0.0
+        self._clock_probe_pending = None
+        self._next_clock_probe_at = 0.0
+
+    def _update_clock_locked(self, sent_mono: float, now_mono: float, pi_stamp: Any) -> None:
+        if not isinstance(pi_stamp, (int, float)) or isinstance(pi_stamp, bool):
+            return
+        stamp = float(pi_stamp)
+        rtt = now_mono - sent_mono
+        if not (math.isfinite(stamp) and stamp > 0 and 0.0 <= rtt <= CLOCK_PROBE_MAX_RTT_SEC):
+            return
+        if abs(stamp - time.time()) > CLOCK_PROBE_MAX_SKEW_SEC:
+            return
+        # Lower-bound anchor guarantees command timestamps never land in Pi's future
+        # and never extend Pi's motion validity window.
+        self._clock_anchor = stamp - now_mono - 0.002
+        self._clock_synced_at = now_mono
+
+    def _estimated_pi_time_locked(self, now_mono: float, wall_now: float) -> float:
+        if (
+            self._clock_anchor is not None
+            and 0.0 <= now_mono - self._clock_synced_at <= CLOCK_ANCHOR_TTL_SEC
+        ):
+            return now_mono + self._clock_anchor
+        return wall_now
+
+    def _maybe_send_clock_probe(self, sensor_ts: Any, clock_probe_supported: bool) -> None:
+        if not clock_probe_supported or self.on_mission:
+            return
+        if not isinstance(sensor_ts, (int, float)) or not math.isfinite(float(sensor_ts)):
+            return
+        now_mono = time.monotonic()
+        wall_now = time.time()
+        probe_id = None
+        client = None
+        with self._lock:
+            if not self._connected or self._client is None or now_mono < self._next_clock_probe_at:
+                return
+            needs_sync = (
+                self._clock_anchor is None
+                or now_mono - self._clock_synced_at >= CLOCK_PROBE_REFRESH_SEC
+                or abs(float(sensor_ts) - (now_mono + self._clock_anchor)) > CLOCK_PROBE_MAX_RTT_SEC
+            )
+            if not needs_sync and abs(float(sensor_ts) - wall_now) <= 0.15:
+                return
+            probe_id = "ros2-clock-" + uuid.uuid4().hex[:16]
+            self._clock_probe_pending = (probe_id, now_mono)
+            self._next_clock_probe_at = now_mono + 1.0
+            client = self._client
+        try:
+            probe = {"action": "clock_probe", "cmd_id": probe_id, "robot_id": self.robot_id}
+            client.publish(self.topic("cmd/system"), json.dumps(probe), qos=0, retain=False)
+        except Exception:
+            pass
+
     def _on_message(self, _client, _userdata, msg):
         if msg.retain:
             return
@@ -184,27 +251,59 @@ class Ros2MqttMotionClient:
                 self.on_mission(data)
                 return
             if msg.topic == self.topic("ack"):
+                now_mono = time.monotonic()
+                cmd_id = data.get("cmd_id")
                 with self._lock:
-                    sent = self._sent_at.pop(data.get("cmd_id"), None)
+                    if (
+                        self._clock_probe_pending is not None
+                        and cmd_id == self._clock_probe_pending[0]
+                    ):
+                        _, probe_sent = self._clock_probe_pending
+                        self._clock_probe_pending = None
+                        if data.get("ok") is True and data.get("robot_id") in (None, self.robot_id):
+                            self._update_clock_locked(probe_sent, now_mono, data.get("ts"))
+                        return
+                    sent = self._sent_at.pop(cmd_id, None)
                     if sent is not None:
-                        self._ack_at = time.monotonic()
+                        self._ack_at = now_mono
                         self._ack_rtt_ms = round((self._ack_at - sent) * 1000)
-                    if self._stop_id and data.get("cmd_id") == self._stop_id and data.get("ok") is True:
-                        self._stop_ack_at = time.monotonic()
+                        if data.get("robot_id") in (None, self.robot_id):
+                            self._update_clock_locked(sent, now_mono, data.get("ts"))
+                    if self._stop_id and cmd_id == self._stop_id and data.get("ok") is True:
+                        self._stop_ack_at = now_mono
                         self._stop_id = None
                 return
             if msg.topic == self.topic("vision/persons") and self.on_persons:
-                if abs(time.time() - float(data["timestamp"])) <= 2:
+                now_mono = time.monotonic()
+                with self._lock:
+                    ref_now = self._estimated_pi_time_locked(now_mono, time.time())
+                if abs(ref_now - float(data["timestamp"])) <= 2.5:
                     self.on_persons(msg.payload)
-            elif abs(time.time() - float(data["ts"])) <= 1:
-                if msg.topic == self.topic("telemetry/motion") and self.on_motion:
-                    if isinstance(data.get("motion"), str):
-                        self.on_motion(data["motion"])
-                elif msg.topic == self.topic("telemetry/sensors") and self.on_status:
-                    if self.on_override and (data.get("emergency_stopped") or data.get("motion_source") in ("admin", "pi_manual", "keyboard", "laptop")):
-                        self.on_override()
-                    if isinstance(data.get("safety"), dict):
-                        self.on_status(json.dumps({**data["safety"], "type": "pi_status"}))
+                return
+            if msg.topic in (self.topic("telemetry/motion"), self.topic("telemetry/sensors")):
+                pkt_ts = float(data["ts"])
+                if msg.topic == self.topic("telemetry/sensors"):
+                    self._maybe_send_clock_probe(pkt_ts, data.get("clock_probe") is True)
+                now_mono = time.monotonic()
+                with self._lock:
+                    has_anchor = (
+                        self._clock_anchor is not None
+                        and 0.0 <= now_mono - self._clock_synced_at <= CLOCK_ANCHOR_TTL_SEC
+                    )
+                    ref_now = self._estimated_pi_time_locked(now_mono, time.time())
+                max_skew = 1.5 if has_anchor else 5.0
+                if abs(ref_now - pkt_ts) <= max_skew:
+                    if msg.topic == self.topic("telemetry/motion") and self.on_motion:
+                        if isinstance(data.get("motion"), str):
+                            self.on_motion(data["motion"])
+                    elif msg.topic == self.topic("telemetry/sensors") and self.on_status:
+                        if self.on_override and (
+                            data.get("emergency_stopped")
+                            or data.get("motion_source") in ("admin", "pi_manual", "keyboard", "laptop")
+                        ):
+                            self.on_override()
+                        if isinstance(data.get("safety"), dict):
+                            self.on_status(json.dumps({**data["safety"], "type": "pi_status"}))
         except (ValueError, KeyError, TypeError, OverflowError):
             return
         except Exception as exc:
@@ -217,6 +316,7 @@ class Ros2MqttMotionClient:
             self._sent_at.clear()
             self._ack_at = 0.
             self._ack_rtt_ms = None
+            self._reset_clock_locked()
         if was_connected:
             self._log_warn(
                 f"MQTT ROS2 disconnected from {self.broker_host}:{self.broker_port}"
@@ -278,18 +378,21 @@ class Ros2MqttMotionClient:
         qos: int = 1,
     ) -> bool:
         """Publish motion command asynchronously via MQTT. Returns False when unavailable."""
-        payload = build_motion_payload(command, speed=speed)
-        payload["source"] = "pi_nav" if self.on_mission else self.source
+        now_mono = time.monotonic()
+        wall_now = time.time()
         with self._lock:
+            cmd_ts = self._estimated_pi_time_locked(now_mono, wall_now)
+            payload = build_motion_payload(command, speed=speed, ts=cmd_ts)
+            payload["source"] = "pi_nav" if self.on_mission else self.source
             # Register before publish so a fast Pi ACK cannot be lost.
             if command == "stop":
                 # A delayed ACK for an earlier attempt still confirms this brake.
                 if self._stop_id:
-                    if time.monotonic() < self._stop_deadline:
+                    if now_mono < self._stop_deadline:
                         return False
                     payload["cmd_id"] = self._stop_id
                 self._stop_id = payload["cmd_id"]
-                self._stop_deadline = time.monotonic() + 0.2
+                self._stop_deadline = now_mono + 0.2
             if not self._connected or self._client is None:
                 return False
             client = self._client
@@ -299,7 +402,7 @@ class Ros2MqttMotionClient:
                 if command != "stop" and (not self.nav_session or self._stop_id):
                     return False
                 payload["session"] = self.nav_session
-            now = time.monotonic()
+            now = now_mono
             # A fresh outgoing stream can hide loss on the return path. Ignore
             # isolated missing ACKs once a newer command has had a reply.
             if any(sent > self._ack_at and 0.8 <= now - sent <= 3.0 for sent in self._sent_at.values()):
@@ -352,6 +455,7 @@ class Ros2MqttMotionClient:
             self._client = None
             self._connected = False
             self._started = False
+            self._reset_clock_locked()
         if client is not None:
             try:
                 if self._pending_stop is not None:

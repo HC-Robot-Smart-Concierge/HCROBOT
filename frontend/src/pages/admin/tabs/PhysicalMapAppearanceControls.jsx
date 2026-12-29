@@ -2,10 +2,10 @@ import React, { useState } from 'react';
 import { DEFAULT_MAP_APPEARANCE, MAX_MAP_ROTATION } from './physicalMapAppearance';
 
 const FILTERS = [
-  ['showGrid', 'Lưới 0,5 m'],
-  ['filterNoise', 'Lọc đốm nhiễu'],
-  ['smoothWalls', 'Gọt mép tường'],
-  ['hideUnknown', 'Ẩn vùng chưa quét'],
+  ['showGrid', 'Lưới 0,5 m', '0.5 m grid'],
+  ['filterNoise', 'Lọc đốm nhiễu', 'Noise filter'],
+  ['smoothWalls', 'Gọt mép tường', 'Smooth walls'],
+  ['hideUnknown', 'Ẩn vùng chưa quét', 'Hide unknown areas'],
 ];
 
 /** Switch row styled in the calm cream system palette without glow or clutter. */
@@ -36,6 +36,7 @@ function ToggleSwitchRow({ label, checked, onChange }) {
 
 /** Combined map appearance tuning and map overlay layer toggles. */
 export default function PhysicalMapAppearanceControls({
+  vi = true,
   appearance,
   hasImage,
   showOriginal,
@@ -45,6 +46,7 @@ export default function PhysicalMapAppearanceControls({
   estimatedRotation,
   mapLayers = [],
 }) {
+  const t = (vn, en) => (vi ? vn : en);
   const [angleHint, setAngleHint] = useState('');
   const update = (changes, fitView = false) => {
     setAngleHint('');
@@ -61,10 +63,10 @@ export default function PhysicalMapAppearanceControls({
     );
     setAngleHint(
       estimatedRotation === null
-        ? 'Chưa đủ đường tường rõ để tự cân góc.'
+        ? t('Chưa đủ đường tường rõ để tự cân góc.', 'Not enough clear walls to auto-align.')
         : estimatedRotation === 0
-          ? 'Tường chính đã cân thẳng.'
-          : `Đã cân góc ${estimatedRotation}°.`
+          ? t('Tường chính đã cân thẳng.', 'Main walls are already aligned.')
+          : t(`Đã cân góc ${estimatedRotation}°.`, `Aligned by ${estimatedRotation}°.`)
     );
   };
 
@@ -72,7 +74,9 @@ export default function PhysicalMapAppearanceControls({
     <div className="space-y-3 text-xs text-[#252823]">
       {mapLayers.length > 0 && (
         <div className="space-y-1.5 rounded-xl border border-[#D3BF9C] bg-[#F2ECE1] p-3">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-[#4E4A42]">Lớp trên bản đồ</p>
+          <p className="text-[11px] font-bold uppercase tracking-wider text-[#4E4A42]">
+            {t('Lớp trên bản đồ', 'Map layers')}
+          </p>
           <div className="divide-y divide-[#D3BF9C]">
             {mapLayers.map((layer) => (
               <ToggleSwitchRow
@@ -88,15 +92,18 @@ export default function PhysicalMapAppearanceControls({
 
       {!hasImage && (
         <p role="status" className="rounded-lg border border-[#E8D49E] bg-[#FDF4DC] px-2.5 py-2 text-[11px] text-[#8C661A]">
-          Tải bản đồ đã quét để chỉnh bộ lọc ảnh.
+          {t('Tải bản đồ đã quét để chỉnh bộ lọc ảnh.', 'Load a scanned map to adjust image filters.')}
         </p>
       )}
 
       <fieldset disabled={!hasImage} className="space-y-3 disabled:opacity-50">
-        <div role="group" aria-label="Kiểu hiển thị" className="grid grid-cols-2 gap-1 rounded-xl border border-[#D3BF9C] bg-[#F2ECE1] p-1">
-          {[[true, 'Bản đồ 2D'], [false, 'Bản quét']].map(([schematic, label]) => (
+        <div role="group" aria-label={t('Kiểu hiển thị', 'Display style')} className="grid grid-cols-2 gap-1 rounded-xl border border-[#D3BF9C] bg-[#F2ECE1] p-1">
+          {[
+            [true, t('Bản đồ 2D', '2D map')],
+            [false, t('Bản quét', 'Raw scan')],
+          ].map(([schematic, label]) => (
             <button
-              key={label}
+              key={String(schematic)}
               type="button"
               aria-pressed={appearance.schematic === schematic}
               onClick={() => update({ schematic })}
@@ -112,9 +119,9 @@ export default function PhysicalMapAppearanceControls({
         </div>
 
         <div className="space-y-1.5 rounded-xl border border-[#D3BF9C] bg-white p-3">
-          {FILTERS.map(([key, label]) => (
+          {FILTERS.map(([key, labelVi, labelEn]) => (
             <label key={key} className="flex cursor-pointer items-center justify-between gap-3 py-0.5 text-[#252823]">
-              <span>{label}</span>
+              <span>{t(labelVi, labelEn)}</span>
               <input
                 type="checkbox"
                 className="h-4 w-4 accent-[#252823] cursor-pointer"
@@ -128,7 +135,7 @@ export default function PhysicalMapAppearanceControls({
         <div className="space-y-2 rounded-xl border border-[#D3BF9C] bg-white p-3">
           <label className="block space-y-1.5">
             <span className="flex items-center justify-between font-medium">
-              <span>Góc xoay</span>
+              <span>{t('Góc xoay', 'Rotation')}</span>
               <span className="tabular-nums font-semibold text-[#252823]">{rotationDegrees}°</span>
             </span>
             <input
@@ -147,21 +154,21 @@ export default function PhysicalMapAppearanceControls({
               onClick={autoAlign}
               className="rounded-lg border border-[#D3BF9C] bg-[#F2ECE1] px-2.5 py-1.5 font-semibold text-[#252823] hover:bg-[#E5DCCD] cursor-pointer"
             >
-              Căn thẳng tường
+              {t('Căn thẳng tường', 'Align walls')}
             </button>
             <button
               type="button"
               onClick={onToggleOriginal}
               className="rounded-lg border border-[#D3BF9C] bg-white px-2.5 py-1.5 font-medium text-[#252823] hover:bg-[#F2ECE1] cursor-pointer"
             >
-              {showOriginal ? 'Bản đã chỉnh' : 'Bản gốc'}
+              {showOriginal ? t('Bản đã chỉnh', 'Processed') : t('Bản gốc', 'Original')}
             </button>
             <button
               type="button"
               onClick={() => update(DEFAULT_MAP_APPEARANCE)}
               className="rounded-lg border border-[#D3BF9C] bg-white px-2.5 py-1.5 font-medium text-[#4E4A42] hover:bg-[#F2ECE1] hover:text-[#252823] cursor-pointer"
             >
-              Đặt lại
+              {t('Đặt lại', 'Reset')}
             </button>
           </div>
           {angleHint && <p role="status" className="text-[11px] text-[#4E4A42]">{angleHint}</p>}

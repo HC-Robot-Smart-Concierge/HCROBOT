@@ -28,7 +28,7 @@ export function StaffSettingsPage({ portal = 'room_service' }) {
   };
 
   return (
-    <div className="staff-page-body flex-1 overflow-y-auto custom-scrollbar p-4 bg-[#FAF6EB] font-sans" style={{ color: '#252823' }}>
+    <div className="staff-page-body flex-1 overflow-y-auto custom-scrollbar p-4 bg-white font-sans" style={{ color: '#252823' }}>
       <StaffPageHeader className="mb-4">
         <div>
           <h1>{t('adminSettings')}</h1>

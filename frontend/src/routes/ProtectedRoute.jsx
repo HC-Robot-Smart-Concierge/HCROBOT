@@ -6,7 +6,7 @@ import { useLanguage } from '../context/LanguageContext';
 export const PageLoadingScreen = () => {
   const { language } = useLanguage();
   return (
-    <div className="w-screen h-screen flex items-center justify-center bg-[#FAF6EB]">
+    <div className="w-screen h-screen flex items-center justify-center bg-white">
       <div className="flex flex-col items-center gap-3">
         <div className="w-8 h-8 border-3 border-[#D3BF9C] border-t-[#252823] rounded-full animate-spin" />
         <span className="text-xs text-stone-600 font-semibold tracking-wider uppercase">

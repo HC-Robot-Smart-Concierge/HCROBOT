@@ -57,7 +57,7 @@ export function PortalSidebar({
         onKeyDown={(event) => {
           if (event.key === 'Escape' && !collapsed && isMobile()) closeMobileSidebar();
         }}
-        style={{ width: collapsed ? '3.5rem' : '14rem', background: '#F2ECE1', borderColor: '#D3BF9C' }}>
+        style={{ width: collapsed ? '3.5rem' : '14rem', background: '#FFFFFF', borderColor: '#D3BF9C' }}>
 
         {/* Brand */}
         <div className="flex min-h-0 flex-1 flex-col">
@@ -104,8 +104,8 @@ export function PortalSidebar({
               const isCurrentPage = isActive && !isGroup;
               const subMenuId = `${id}-group-${index}`;
               const menuStyle = isCurrentPage ? 'bg-[#252823] font-semibold text-white'
-                : isActive ? 'font-bold text-[#252823] hover:bg-[#E2D8C8]'
-                : 'font-medium text-[#5A5143] hover:bg-[#E2D8C8]';
+                : isActive ? 'font-bold text-[#252823] hover:bg-[#F2ECE1]'
+                  : 'font-medium text-[#5A5143] hover:bg-[#F2ECE1]';
               return (
                 <div key={item.id} className="space-y-0.5">
                   <button
@@ -142,7 +142,7 @@ export function PortalSidebar({
                     <ul id={subMenuId} hidden={!isOpen} className="ml-4 space-y-0.5 border-l border-[#D3BF9C] pl-2">
                       {item.subItems.map((subItem) => {
                         const isCurrent = isActive && (activeView === subItem.id || subItem.matches?.includes(activeView));
-                        const subStyle = isCurrent ? 'bg-[#252823] text-white' : 'text-[#5A5143] hover:bg-[#E2D8C8]';
+                        const subStyle = isCurrent ? 'bg-[#252823] text-white' : 'text-[#5A5143] hover:bg-[#F2ECE1]';
                         return (
                           <li key={subItem.id}>
                             <button
@@ -180,15 +180,13 @@ export function PortalSidebar({
                 type="button"
                 onClick={() => select(action.id)}
                 aria-current={current ? 'page' : undefined}
-                className={`w-full text-left flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                  current ? 'bg-[#252823] text-white' : 'text-[#8A8173] hover:bg-[#E2D8C8] hover:text-[#252823]'
-                }`}
+                className={`w-full text-left flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${current ? 'bg-[#252823] text-white' : 'text-[#8A8173] hover:bg-[#F2ECE1] hover:text-[#252823]'
+                  }`}
               >
                 <span>{action.label}</span>
                 {action.count > 0 && (
-                  <span className={`px-1.5 rounded-full text-[10px] font-bold ${
-                    current ? 'bg-white text-[#252823]' : 'bg-[#252823] text-[#FAF6EB]'
-                  }`}>
+                  <span className={`px-1.5 rounded-full text-[10px] font-bold ${current ? 'bg-white text-[#252823]' : 'bg-[#252823] text-[#FAF6EB]'
+                    }`}>
                     {action.count > 99 ? '99+' : action.count}
                   </span>
                 )}

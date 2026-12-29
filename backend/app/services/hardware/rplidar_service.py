@@ -42,12 +42,14 @@ class RPLidarService:
         self.grid_data = [-1] * (self.grid_width * self.grid_height)
 
         # Chế độ Khóa Bản Đồ Cố Định (Lock Static Map) & Lưu trữ CSDL
-        self.is_map_locked = True
-        self.saved_map_id = "phong_lam_viec"
+        from app.services.system_settings_service import get_default_physical_map_id
+
+        self.is_map_locked = False
+        self.saved_map_id = get_default_physical_map_id()
         self.static_grid_data: Optional[List[int]] = None
         self.last_saved_time: Optional[str] = None
 
-        # Tự động nạp bản đồ cố định khi khởi tạo
+        # Tự động nạp bản đồ cố định khi khởi tạo (nếu file tĩnh tồn tại)
         self.load_default_saved_map()
 
     def _create_default_hotel_lobby_grid(self) -> List[int]:
@@ -150,20 +152,17 @@ class RPLidarService:
         return True
 
     def load_default_saved_map(self) -> bool:
-        """Nạp bản đồ sảnh cố định mặc định từ ổ đĩa/CSDL hoặc tạo mới nếu chưa có"""
+        """Nạp bản đồ sảnh cố định mặc định từ ổ đĩa nếu có, không tự sinh lại file đã xóa."""
         map_path = os.path.join(MAPS_DIR, f"{self.saved_map_id}.json")
         if os.path.exists(map_path):
             return self.load_map_from_storage(self.saved_map_id, lock=True)
-        else:
-            # Tạo bản đồ sảnh mẫu đẹp mắt và lưu lại vĩnh viễn
-            template_grid = self._create_default_hotel_lobby_grid()
-            with self._lock:
-                self.grid_data = list(template_grid)
-                self.static_grid_data = list(template_grid)
-                self.is_map_locked = True
-            self.save_map_to_storage(self.saved_map_id, name="Bản đồ Sảnh Tầng 1 Main Lobby")
-            logger.info("🗺️ Đã tạo và nạp bản đồ sảnh cố định mặc định (Lobby Map Template)")
-            return True
+        template_grid = self._create_default_hotel_lobby_grid()
+        with self._lock:
+            self.grid_data = list(template_grid)
+            self.static_grid_data = list(template_grid)
+            self.is_map_locked = False
+        logger.info("🗺️ Khởi tạo lưới tạm trong RAM (chưa có file tĩnh '%s.json')", self.saved_map_id)
+        return True
 
     def save_map_to_storage(
         self, map_id: str = "phong_lam_viec", name: str = "Bản đồ Phòng Làm Việc",

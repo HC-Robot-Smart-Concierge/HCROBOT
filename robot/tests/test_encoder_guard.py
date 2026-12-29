@@ -243,10 +243,10 @@ def test_navigation_profile_agrees_across_route_approach_drawn_path_and_bridge()
     speed = default('NAV_MAX_LINEAR_SPEED')
     assert approach['max_vel_x'] == approach['max_speed_xy'] == route['desired_linear_vel'] == speed == .15
     assert approach['rotate_to_heading_angular_vel'] == route['rotate_to_heading_angular_vel'] == .35
-    assert default('NAV_TURN_PWM') == 34
-    assert default('NAV_TURN_PULSE_ON_SEC') == .10
-    assert default('NAV_TURN_PULSE_OFF_SEC') == .90
-    assert default('LOC_LOST_SEC') == 1.5
+    assert default('NAV_TURN_PWM') == 40
+    assert default('NAV_TURN_PULSE_ON_SEC') == .20
+    assert default('NAV_TURN_PULSE_OFF_SEC') == .65
+    assert default('LOC_LOST_SEC') == 2.5
     manual = StraightDriveConfig(mps_per_pct=default('DIFF_MPS_PER_PCT'), min_pwm=35, max_pwm=57)
     auto = manual.for_navigation(speed)
     assert auto.max_pwm == 43

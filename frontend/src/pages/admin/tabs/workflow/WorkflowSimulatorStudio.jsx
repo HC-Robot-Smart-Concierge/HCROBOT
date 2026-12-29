@@ -1793,7 +1793,7 @@ export const WorkflowSimulatorStudio = ({
   };
 
   return (
-    <div className="flex flex-col h-full w-full overflow-hidden select-none" style={{ backgroundColor: '#FAF6EB' }}>
+    <div className="flex flex-col h-full w-full overflow-hidden select-none" style={{ backgroundColor: '#FFFFFF' }}>
       {review && <WorkflowLaunchDialog vi={language === 'VI'} workflow={review} onClose={() => setReview(null)}
         onStart={async (resumeFrom, revision) => {
           await executeWorkflow(review.id, { robot_id: review.execution_config.robot_id, resume_from: resumeFrom, review_revision: revision });

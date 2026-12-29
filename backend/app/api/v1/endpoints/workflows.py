@@ -571,7 +571,7 @@ async def execute_workflow(
             actor_type=ActorTypeEnum.ADMIN,
             actor_id="admin",
             robot_id=target_robot_id,
-            message=f"[{target_robot_id}] Đã gửi workflow màn hình '{wf.name}' ({wf.id}) tới Kiosk.",
+            message=f"[{target_robot_id}] Đã gửi workflow màn hình '{wf.name}' ({wf.id}) tới Màn hình Robot.",
             metadata={"workflow_id": wf.id, "workflow_name": wf.name, "mode": "SCREEN", "map_name": payload.map_id},
         )
     except Exception:

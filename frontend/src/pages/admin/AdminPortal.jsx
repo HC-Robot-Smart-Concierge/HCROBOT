@@ -33,7 +33,7 @@ const AdminNotificationsTab = lazy(() => import('./tabs/AdminNotificationsTab').
 const AdminTabFallback = ({ label }) => (
   <div
     className="flex h-full min-h-[240px] w-full items-center justify-center p-6"
-    style={{ backgroundColor: '#FAF6EB', color: '#4E4A42' }}
+    style={{ backgroundColor: '#FFFFFF', color: '#4E4A42' }}
     role="status"
     aria-live="polite"
   >
@@ -253,8 +253,8 @@ const menuItems = [
     { id: 'floor_maps', label: t('adminSubFloorMaps') },
   ] },
   { id: 'Advertisements', label: t('adminAdvertisements') },
-  { id: 'Department', label: t('adminDepartment') },
   { id: 'Video Calls', label: language === 'EN' ? 'Video Calls' : 'Cuộc gọi Video' },
+  { id: 'Department', label: t('adminDepartment') },
   { id: 'Account', label: t('adminAccount') },
   { id: 'Logs', label: t('adminLogs'), subItems: [
     { id: 'operational', label: t('logsTabOperational') },
@@ -265,7 +265,7 @@ const menuItems = [
 ];
 
 return (
-  <div className="w-full h-screen overflow-hidden text-[#252823] flex font-sans select-none" style={{ background: '#FAF6EB', '--admin-header-height': '4rem', '--admin-header-border': '#D3BF9C' }}>
+  <div className="w-full h-screen overflow-hidden text-[#252823] flex font-sans select-none" style={{ background: '#FFFFFF', '--admin-header-height': '4rem', '--admin-header-border': '#D3BF9C' }}>
 
     <PortalSidebar
       id="admin-sidebar"

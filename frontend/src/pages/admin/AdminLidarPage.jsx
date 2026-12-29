@@ -989,8 +989,11 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam', robotId }) =
       localMaps.forEach((m) => {
         const existing = mergedMap.get(m.name);
         const isCloud = m.source === 'CLOUD';
+        const hasLocal = typeof m.has_local === 'boolean' ? m.has_local : !isCloud;
+        const hasCloud = typeof m.has_cloud === 'boolean' ? m.has_cloud : Boolean(m.cloud_version);
+        const storageScope = m.storage_scope || (hasLocal && hasCloud ? 'BOTH' : hasCloud ? 'CLOUD' : 'LOCAL');
         if (existing) {
-          mergedMap.set(m.name, { ...existing, has_local_file: !isCloud, can_publish: m.can_publish, local_map_id: m.map_id, cloud_version: m.cloud_version });
+          mergedMap.set(m.name, { ...existing, has_local_file: hasLocal, has_cloud: hasCloud, storage_scope: storageScope, can_publish: m.can_publish, local_map_id: m.map_id, cloud_version: m.cloud_version });
         } else {
           mergedMap.set(m.name, {
             name: m.name,
@@ -999,7 +1002,9 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam', robotId }) =
             height: m.height,
             resolution: m.resolution,
             has_ros2_yaml: true,
-            has_local_file: !isCloud,
+            has_local_file: hasLocal,
+            has_cloud: hasCloud,
+            storage_scope: storageScope,
             can_publish: m.can_publish,
             cloud_version: m.cloud_version,
             local_map_id: m.map_id,
@@ -1068,7 +1073,9 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam', robotId }) =
     if (deletingSavedMap || mapItem.pi_in_use || isDefaultPhysicalMap(mapItem.local_map_id || mapName)) return;
     const cloudVersion = mapItem.cloud_version;
     const prompt = cloudVersion
-      ? `Xóa bản đồ "${mapName}" trên Supabase và các bản lưu cục bộ hiển thị trong danh sách này?`
+      ? (mapItem.has_local_file
+        ? `Xóa bản đồ "${mapName}" trên máy này và trên Supabase?`
+        : `Xóa bản đồ "${mapName}" trên Supabase?`)
       : rc("Delete map file \"{0}\"?", [mapName]);
     if (!(await askDialog(prompt, { tone: 'delete' }))) return;
     setDeletingSavedMap(mapName);
@@ -1523,7 +1530,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam', robotId }) =
   };
 
   return (
-    <div className="robot-control-page w-full h-full flex flex-col overflow-hidden font-sans select-none" style={{ background: '#FAF6EB', color: '#252823' }}>
+    <div className="robot-control-page w-full h-full flex flex-col overflow-hidden font-sans select-none" style={{ background: '#FFFFFF', color: '#252823' }}>
       <header className="robot-page-heading">
         <div className="min-w-0 flex items-center gap-2.5 flex-wrap">
           <h2 className="text-sm sm:text-base font-bold tracking-tight leading-tight truncate" style={{ color: '#252823' }}>
@@ -2318,12 +2325,25 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam', robotId }) =
                     style={{ borderColor: '#ECE5D9', backgroundColor: '#FCFAF4'}}
                   >
                     <div className="flex flex-col gap-0.5">
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
                         <FileText className="w-3.5 h-3.5 text-stone-600"/>
                         <span className="font-bold text-xs text-stone-900 font-mono">{mapItem.name}</span>
-                        {mapItem.cloud_version && (
-                          <span className="text-[10px] font-semibold text-emerald-700">Supabase v{mapItem.cloud_version}</span>
+                        {mapItem.source === 'PI5' && (
+                          <span className="px-1.5 py-0.5 rounded border border-amber-200 bg-amber-50 text-[10px] font-semibold text-amber-800">Pi 5</span>
                         )}
+                        {mapItem.storage_scope === 'BOTH' || (mapItem.has_local_file && mapItem.cloud_version) ? (
+                          <span className="px-1.5 py-0.5 rounded border border-emerald-200 bg-emerald-50 text-[10px] font-semibold text-emerald-700">
+                            Local + Supabase{mapItem.cloud_version ? ` v${mapItem.cloud_version}` : ''}
+                          </span>
+                        ) : mapItem.storage_scope === 'CLOUD' || mapItem.cloud_version ? (
+                          <span className="px-1.5 py-0.5 rounded border border-sky-200 bg-sky-50 text-[10px] font-semibold text-sky-700">
+                            Chỉ Supabase{mapItem.cloud_version ? ` v${mapItem.cloud_version}` : ''}
+                          </span>
+                        ) : mapItem.has_local_file ? (
+                          <span className="px-1.5 py-0.5 rounded border border-stone-200 bg-stone-100 text-[10px] font-semibold text-stone-600">
+                            Chỉ Local
+                          </span>
+                        ) : null}
                       </div>
                       <div className="text-[10px] text-stone-500 font-mono">
                         {(mapItem.created_at ? (formatSystemIsoDateTime(mapItem.created_at, systemTimezone) || mapItem.created_at) : null) || rc("Time: N/A")} • {mapItem.width}x{mapItem.height} ({mapItem.resolution}m/px)

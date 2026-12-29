@@ -294,7 +294,7 @@ export const AdminDepartmentTab = ({ currentUser }) => {
       {/* Header Bar - seamlessly aligned with sidebar brand header */}
       <div
         className="h-16 px-5 border-b flex items-center justify-between gap-4 shrink-0 sticky top-0 z-20"
-        style={{ borderColor: '#D3BF9C', backgroundColor: '#FAF6EB' }}
+        style={{ borderColor: '#D3BF9C', backgroundColor: '#FFFFFF' }}
       >
         <div className="min-w-0">
           <h2 className="text-sm sm:text-base font-bold tracking-tight leading-tight truncate" style={{ color: '#252823' }}>

@@ -1020,12 +1020,12 @@ export const AdminPhoneCameraTab = () => {
     <div
       ref={containerRef}
       className="w-full h-full flex flex-col overflow-hidden text-[#252823] font-sans select-none"
-      style={{ backgroundColor: '#FAF6EB' }}
+      style={{ backgroundColor: '#FFFFFF' }}
     >
       {/* Header Bar - aligned seamlessly with all other Admin tabs */}
       <div
         className="min-h-16 px-5 py-2 border-b flex flex-wrap items-center justify-between gap-3 shrink-0"
-        style={{ borderColor: '#D3BF9C', backgroundColor: '#FAF6EB' }}
+        style={{ borderColor: '#D3BF9C', backgroundColor: '#FFFFFF' }}
       >
         <div className="min-w-0">
           <h2 className="text-sm sm:text-base font-bold tracking-tight leading-tight truncate" style={{ color: '#252823' }}>
@@ -1741,7 +1741,7 @@ export const AdminPhoneCameraTab = () => {
             <div className="flex justify-end gap-2 pt-2 border-t" style={{ borderColor: '#E0D0B4' }}>
               <a
                 href={snapshotUrl}
-                download={`kiosk-snapshot-${Date.now()}.jpg`}
+                download={`robot-snapshot-${Date.now()}.jpg`}
                 className="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all"
                 style={{ backgroundColor: '#252823', color: '#FFFFFF' }}
               >

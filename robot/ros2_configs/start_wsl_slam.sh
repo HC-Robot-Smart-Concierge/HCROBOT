@@ -53,11 +53,68 @@ else
 fi
 
 echo "=== [0/5] DON DEP CAC TIEN TRINH CU (NEU CO) ==="
+exec 9>/tmp/hcrobot-ros2-launcher.lock
+flock -w 30 9 || { echo "ERROR: Launcher khac dang chay qua lau." >&2; exit 1; }
+kill_other_launchers() {
+    local pids=""
+    local pid
+    if [ -r /tmp/hcrobot-ros2-launcher.pid ]; then
+        pid="$(cat /tmp/hcrobot-ros2-launcher.pid 2>/dev/null || true)"
+        if [ -n "$pid" ] && [ "$pid" != "$$" ] && [ "$pid" != "$PPID" ]; then
+            pids="$pid"
+        fi
+    fi
+    for pid in $(pgrep -u "$UID" -f '[/]start_wsl_(navigation|slam)\.sh' 2>/dev/null || true); do
+        if [ "$pid" != "$$" ] && [ "$pid" != "$PPID" ]; then
+            pids="$pids $pid"
+        fi
+    done
+    [ -n "${pids// /}" ] || return 0
+    kill $pids 2>/dev/null || true
+    for _ in 1 2 3 4 5 6; do
+        local alive=""
+        for pid in $pids; do
+            kill -0 "$pid" 2>/dev/null && alive="$alive $pid"
+        done
+        [ -n "${alive// /}" ] || return 0
+        sleep 0.5
+    done
+    kill -9 $pids 2>/dev/null || true
+}
+kill_python_ros_node() {
+    local pattern="$1"
+    local require_port="${2:-0}"
+    local matched=""
+    local pid
+    for pid in $(pgrep -u "$UID" -f "$pattern" 2>/dev/null || true); do
+        if ! grep -zFxq "ROS_DOMAIN_ID=$ROS_DOMAIN_ID" "/proc/$pid/environ" 2>/dev/null; then
+            continue
+        fi
+        if [ "$require_port" = "1" ] && ! grep -zFxq "ROSBRIDGE_PORT=$ROSBRIDGE_PORT" "/proc/$pid/environ" 2>/dev/null; then
+            continue
+        fi
+        matched="$matched $pid"
+    done
+    [ -n "${matched// /}" ] || return 0
+    kill $matched 2>/dev/null || true
+    for _ in 1 2 3; do
+        local alive=""
+        for pid in $matched; do
+            kill -0 "$pid" 2>/dev/null && alive="$alive $pid"
+        done
+        [ -n "${alive// /}" ] || return 0
+        sleep 0.5
+    done
+    kill -9 $matched 2>/dev/null || true
+}
+kill_other_launchers
+printf '%s' "$$" > /tmp/hcrobot-ros2-launcher.pid
 killall -q rosbridge_websocket foxglove_bridge async_slam_toolbox_node robot_state_publisher \
   map_server amcl controller_server planner_server behavior_server bt_navigator \
   waypoint_follower lifecycle_manager component_container_isolated 2>/dev/null || true
-pkill -f "rosbridge_websocket" 2>/dev/null || true
 pkill -f "[r]os2 launch rosbridge_server" 2>/dev/null || true
+kill_python_ros_node '[/]rosbridge_server/rosbridge_websocket --ros-args' 1
+kill_python_ros_node '[/]rosapi/rosapi_node --ros-args' 0
 pkill -f "[r]os2 launch foxglove_bridge" 2>/dev/null || true
 pkill -f "lidar_ws_to_ros2.py" 2>/dev/null || true
 pkill -f "static_transform_publisher" 2>/dev/null || true
@@ -66,10 +123,15 @@ pkill -f "frontier_explorer.py" 2>/dev/null || true
 # Gac cong dinh vi cua che do Navigation con sot se HUY moi goal cua bo tu quet => tat.
 pkill -INT -f "[l]ocalization_manager.py" 2>/dev/null || true
 pkill -f "[n]avigation_launch.py" 2>/dev/null || true
+pkill -f "[z]one_filters_launch.py" 2>/dev/null || true
+pkill -f "costmap_filter_info_server" 2>/dev/null || true
+pkill -f "lifecycle_manager_costmap_filters" 2>/dev/null || true
 pkill -f "_ros2_daemon" 2>/dev/null || true
-fuser -k 9090/tcp 2>/dev/null || true
-fuser -k 8765/tcp 2>/dev/null || true
+fuser -k "${ROSBRIDGE_PORT}/tcp" 2>/dev/null || true
+fuser -k "${FOXGLOVE_PORT}/tcp" 2>/dev/null || true
 sleep 1
+flock -u 9
+exec 9>&-
 
 echo "=== [1/5] KHOI DONG ROBOT STATE PUBLISHER (URDF 3D Model & TF Tree) ==="
 URDF_PATH="$SCRIPT_DIR/../description/robot.urdf"

@@ -988,17 +988,23 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     }
   };
 
-  const handleDeleteMap = async ({ map_id: mapId, name, version }) => {
+  const handleDeleteMap = async ({ map_id: mapId, name, version, has_local: hasLocal, has_cloud: hasCloud }) => {
     if (deletingMapId || mapDeleteBlockedReason(mapId)) return;
     const viewingMap = mapId === mapConfig.mapId;
     const unsaved = viewingMap && (hasUnsavedEndpoints || hasUnsavedMapZones || routeDraft);
     const warning = unsaved ? (vi ? '\n\nCác thay đổi chưa lưu trên bản đồ này sẽ bị bỏ.' : '\n\nUnsaved changes to this map will be discarded.') : '';
-    const scope = version ? (vi ? 'trên máy này và trên Supabase' : 'from this computer and Supabase') : (vi ? 'trên máy này' : 'from this computer');
+    const onCloud = hasCloud ?? Boolean(version);
+    const onLocal = hasLocal ?? true;
+    const scope = onCloud && onLocal
+      ? (vi ? 'trên máy này và trên Supabase' : 'from this computer and Supabase')
+      : onCloud
+        ? (vi ? 'trên Supabase' : 'from Supabase')
+        : (vi ? 'trên máy này' : 'from this computer');
     if (!(await askDialog(vi ? `Xóa bản đồ "${name}" ${scope}?${warning}` : `Delete map "${name}" ${scope}?${warning}`, { tone: 'delete', title: vi ? 'Xóa bản đồ' : 'Delete map', actionLabel: vi ? 'Xóa bản đồ' : 'Delete map' }))) return;
 
     setDeletingMapId(mapId);
     try {
-      await deleteSavedMapFile(mapId, version);
+      await deleteSavedMapFile(mapId, onCloud ? version : undefined);
       const remaining = mapLayouts.filter((layout) => layout.map_id !== mapId);
       setMapLayouts(remaining);
       if (viewingMap) {
@@ -4702,7 +4708,16 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
                       const currentLayout = mapLayouts.find((m) => m.map_id === mapConfig.mapId) || null;
                       const isCurrentDefault = currentLayout ? isDefaultPhysicalMap(currentLayout.map_id, defaultMapId) : false;
                       const deleteBlocked = currentLayout ? mapDeleteBlockedReason(currentLayout.map_id) : (vi ? 'Chưa có bản đồ' : 'No map');
+                      const storageScope = currentLayout?.storage_scope
+                        || (currentLayout?.version ? 'BOTH' : 'LOCAL');
+                      const versionSuffix = currentLayout?.version ? ` v${currentLayout.version}` : '';
+                      const storageBadge = storageScope === 'BOTH'
+                        ? { label: `Local + Supabase${versionSuffix}`, cls: 'border-[#B9D8C8] bg-[#ECF6F0] text-[#275A44]' }
+                        : storageScope === 'CLOUD'
+                          ? { label: `${vi ? 'Chỉ Supabase' : 'Supabase only'}${versionSuffix}`, cls: 'border-[#B8D2E8] bg-[#EDF5FB] text-[#244E73]' }
+                          : { label: vi ? 'Chỉ Local' : 'Local only', cls: 'border-[#D3BF9C] bg-[#FAF6EB] text-[#5B5041]' };
                       return (
+                        <div className="space-y-1">
                         <div className="flex items-center gap-1.5">
                           <label
                             className="flex items-center flex-1 min-w-0 bg-white px-2.5 py-1.5 rounded-lg border border-[#D3BF9C] text-xs"
@@ -4777,6 +4792,17 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
+                        </div>
+                        {currentLayout && (
+                          <div className="flex items-center gap-1.5 text-[10px]">
+                            <span className={`px-1.5 py-0.5 rounded border font-semibold ${storageBadge.cls}`}>
+                              {storageBadge.label}
+                            </span>
+                            {storageScope === 'LOCAL' && (
+                              <span className="text-[#6E6353]">{vi ? 'Chưa đồng bộ lên Supabase' : 'Not synced to Supabase'}</span>
+                            )}
+                          </div>
+                        )}
                         </div>
                       );
                     })()}

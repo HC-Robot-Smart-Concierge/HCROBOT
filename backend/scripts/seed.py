@@ -131,21 +131,21 @@ STAFF_ACCOUNTS = [
     {
         "username": "robot_01",
         "code": "R01",
-        "full_name": "Robot Kiosk Unit 01",
-        "role": "Robot Kiosk",
+        "full_name": "Robot Unit 01",
+        "role": "Robot Display",
         "department": "Robot Node",
         "default_dashboard": "robot_display",
-        "location": "Main Lobby Kiosk",
+        "location": "Main Lobby",
         "status": "available",
     },
     {
         "username": "robot_02",
         "code": "R02",
-        "full_name": "Robot Kiosk Unit 02",
-        "role": "Robot Kiosk",
+        "full_name": "Robot Unit 02",
+        "role": "Robot Display",
         "department": "Robot Node",
         "default_dashboard": "robot_display",
-        "location": "Floor 4 Kiosk",
+        "location": "Floor 4",
         "status": "available",
     },
 ]
@@ -193,7 +193,7 @@ async def seed_departments_and_services(session):
 
 
 async def seed_accounts(session):
-    logger.info("👤 [1/7] Seeding Staff & Robot Kiosk accounts...")
+    logger.info("👤 [1/7] Seeding Staff & Robot Display accounts...")
     pwd_hash = hash_password(DEFAULT_PASSWORD)
     created = 0
     for acc in STAFF_ACCOUNTS:

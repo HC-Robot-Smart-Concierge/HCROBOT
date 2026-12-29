@@ -1741,7 +1741,7 @@ export const AdminPhoneCameraTab = () => {
             <div className="flex justify-end gap-2 pt-2 border-t" style={{ borderColor: '#E0D0B4' }}>
               <a
                 href={snapshotUrl}
-                download={`kiosk-snapshot-${Date.now()}.jpg`}
+                download={`robot-snapshot-${Date.now()}.jpg`}
                 className="px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all"
                 style={{ backgroundColor: '#252823', color: '#FFFFFF' }}
               >

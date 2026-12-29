@@ -271,7 +271,7 @@ async def get_room_service_catalog(
     db: AsyncSession = Depends(get_db),
 ):
     """
-    Lấy danh sách dịch vụ phòng hiển thị trên Kiosk Robot & Mobile.
+    Lấy danh sách dịch vụ phòng hiển thị trên Màn hình Robot & Mobile.
     Tự động khởi tạo dữ liệu mẫu nếu bảng rỗng, và loại bỏ hoàn toàn nước khoáng khỏi phần dịch vụ.
     """
     from app.models.room_service import RoomServiceCatalogItem

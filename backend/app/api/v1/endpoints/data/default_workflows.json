@@ -392,9 +392,9 @@
   {
     "id": "wf-08-wakeup",
     "name": "Workflow 8: Đăng ký dịch vụ báo thức phòng tại Sảnh (Mở rộng)",
-    "description": "Tiếp nhận cài đặt hẹn giờ gọi dậy buổi sáng của khách lưu trú qua màn hình Kiosk sảnh.",
+    "description": "Tiếp nhận cài đặt hẹn giờ gọi dậy buổi sáng của khách lưu trú qua màn hình Robot tại sảnh.",
     "name_en": "Workflow 8: Request a wake-up call",
-    "description_en": "Let hotel guests request a morning wake-up call from the lobby kiosk.",
+    "description_en": "Let hotel guests request a morning wake-up call from the lobby robot screen.",
     "trigger_type": "GUEST_TAP",
     "is_active": true,
     "steps": [

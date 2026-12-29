@@ -71,7 +71,7 @@ DEPARTMENTS_DATA = [
         "id": "DEP-CONCIERGE",
         "code": "CONCIERGE",
         "name": "Concierge & Live Support",
-        "description": "Bộ phận Trợ lý Concierge & Live Call Robot Kiosk",
+        "description": "Bộ phận Trợ lý Concierge & Live Call Robot",
     },
 ]
 
@@ -168,7 +168,7 @@ STAFF_BY_DEPARTMENT = [
         "department": "Concierge",
         "department_id": "DEP-CONCIERGE",
         "default_dashboard": "concierge",
-        "location": "Bàn Trợ lý Concierge Kiosk & Đặt xe",
+        "location": "Bàn Trợ lý Concierge & Đặt xe",
         "status": "available",
         "shift": "Ca sáng (06:00 - 14:00)",
     },

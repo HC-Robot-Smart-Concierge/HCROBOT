@@ -153,7 +153,17 @@ export function PhysicalMapItemsPanel({
           </button>
         </form>
 
-        {/* Row 3: Safety Zone quick draw pills */}
+        {/* Row 3: Compact Draw Shape Picker (above safety zones) */}
+        <div className="flex items-center justify-between gap-2 pt-0.5">
+          {zoneShapePicker}
+          {zoneDrawType && (
+            <span className="text-[10px] text-[#4E4A42] truncate">
+              {zoneDrawShape === 'polygon' ? 'Chấm đỉnh, bấm đỉnh đầu để khép' : 'Kéo chuột để tạo vùng'}
+            </span>
+          )}
+        </div>
+
+        {/* Row 4: Safety Zone quick draw pills */}
         <div className="grid grid-cols-3 gap-1.5">
           {zoneTemplates.map((template) => {
             const palette = ZONE_STYLE_MAP[template.type] || ZONE_STYLE_MAP.KEEP_OUT;
@@ -172,16 +182,6 @@ export function PhysicalMapItemsPanel({
               </button>
             );
           })}
-        </div>
-
-        {/* Compact Draw Shape Picker */}
-        <div className="flex items-center justify-between gap-2 pt-0.5">
-          {zoneShapePicker}
-          {zoneDrawType && (
-            <span className="text-[10px] text-[#4E4A42] truncate">
-              {zoneDrawShape === 'polygon' ? 'Chấm đỉnh, bấm đỉnh đầu để khép' : 'Kéo chuột để tạo vùng'}
-            </span>
-          )}
         </div>
 
         {isAddEndpointMode && (

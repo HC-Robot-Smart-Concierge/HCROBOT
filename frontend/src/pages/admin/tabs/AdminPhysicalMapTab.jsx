@@ -35,7 +35,10 @@ import {
   startRos2Navigation,
   cancelWorkflowRun,
   updateRos2KeepoutMask,
-  DEFAULT_PHYSICAL_MAP_ID, isDefaultPhysicalMap,
+  DEFAULT_PHYSICAL_MAP_ID,
+  getDefaultPhysicalMapId,
+  setDefaultPhysicalMap,
+  isDefaultPhysicalMap,
 } from '../../../services/workflowApi';
 import { buildCostmapImage, pathMsgToPoints } from './physicalMapCostmap';
 import { drawPolygonZone, drawRoomLabel } from './physicalMapZoneDrawing';
@@ -84,6 +87,7 @@ import {
   Layers,
   Compass,
   Save,
+  Star,
   Trash2,
   Check,
   AlertTriangle,
@@ -164,7 +168,7 @@ const DEFAULT_MAP_CONFIG = {
 // Doi thong so tu API /map/layouts (doc tu .yaml + .pgm) sang cau hinh ve canvas
 export const layoutToMapConfig = (layout) => ({
   mapId: layout.map_id,
-  name: isDefaultPhysicalMap(layout.map_id) ? DEFAULT_PHYSICAL_MAP_ID : layout.name,
+  name: layout.name || layout.map_id,
   widthCells: layout.width,
   heightCells: layout.height,
   resolution: layout.resolution,
@@ -664,6 +668,8 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
   // Ban do dang chon (thong so tu .yaml) va anh map (.pgm giai ma thanh canvas)
   const [mapLayouts, setMapLayouts] = useState([]);
   const [mapListReload, setMapListReload] = useState(0);
+  const [defaultMapId, setDefaultMapId] = useState(() => getDefaultPhysicalMapId());
+  const [isSettingDefaultMap, setIsSettingDefaultMap] = useState(false);
   const [mapListLoading, setMapListLoading] = useState(true);
   const [mapListError, setMapListError] = useState('');
   const [mapConfig, setMapConfig] = useState(DEFAULT_MAP_CONFIG);
@@ -875,12 +881,14 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     listMapLayouts(controller.signal)
       .then((layouts) => {
         if (controller.signal.aborted) return;
+        const resolvedDefault = layouts.find((m) => m.is_default)?.map_id || getDefaultPhysicalMapId();
+        setDefaultMapId(resolvedDefault);
         setMapLayouts(layouts);
         const storedId = localStorage.getItem(SELECTED_MAP_STORAGE_KEY);
         setMapConfig((current) => {
           const selectedId = mapListReload ? current.mapId : storedId;
           const selected = layouts.find((m) => m.map_id === selectedId)
-            || layouts.find((m) => isDefaultPhysicalMap(m.map_id))
+            || layouts.find((m) => isDefaultPhysicalMap(m.map_id, resolvedDefault))
             || layouts[0];
           return selected ? layoutToMapConfig(selected) : current;
         });
@@ -952,11 +960,32 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
   };
 
   const mapDeleteBlockedReason = (mapId) => {
-    if (isDefaultPhysicalMap(mapId)) return 'Bản đồ mặc định';
+    if (isDefaultPhysicalMap(mapId, defaultMapId)) return 'Bản đồ mặc định';
     if (nav2Runtime.activeMap === mapId && ['NAVIGATION', 'STARTING'].includes(nav2Runtime.mode)) {
       return 'Bản đồ đang sử dụng';
     }
     return '';
+  };
+
+  const handleSetDefaultMap = async (layout) => {
+    if (!layout || isSettingDefaultMap || isDefaultPhysicalMap(layout.map_id, defaultMapId)) return;
+    setIsSettingDefaultMap(true);
+    try {
+      const res = await setDefaultPhysicalMap(layout.map_id);
+      const nextDefaultId = res?.default_map_id || layout.map_id;
+      setDefaultMapId(nextDefaultId);
+      setMapLayouts((prev) =>
+        prev.map((m) => ({
+          ...m,
+          is_default: isDefaultPhysicalMap(m.map_id, nextDefaultId),
+        }))
+      );
+      setNavStatus(`Đã đặt "${layout.name}" làm bản đồ mặc định.`);
+    } catch (err) {
+      setNavStatus(err?.message || 'Không thể đặt bản đồ mặc định.');
+    } finally {
+      setIsSettingDefaultMap(false);
+    }
   };
 
   const handleDeleteMap = async ({ map_id: mapId, name, version }) => {
@@ -4648,6 +4677,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
 
                     {(() => {
                       const currentLayout = mapLayouts.find((m) => m.map_id === mapConfig.mapId) || null;
+                      const isCurrentDefault = currentLayout ? isDefaultPhysicalMap(currentLayout.map_id, defaultMapId) : false;
                       const deleteBlocked = currentLayout ? mapDeleteBlockedReason(currentLayout.map_id) : 'Chưa có bản đồ';
                       return (
                         <div className="flex items-center gap-1.5">
@@ -4667,11 +4697,35 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
                               )}
                               {mapLayouts.map((m) => (
                                 <option key={m.map_id} value={m.map_id}>
-                                  {isDefaultPhysicalMap(m.map_id) ? `${DEFAULT_PHYSICAL_MAP_ID} (mặc định)` : m.name} • {m.width_m}×{m.height_m}m
+                                  {isDefaultPhysicalMap(m.map_id, defaultMapId) ? `${m.name} (mặc định)` : m.name} • {m.width_m}×{m.height_m}m
                                 </option>
                               ))}
                             </select>
                           </label>
+                          <button
+                            type="button"
+                            onClick={() => currentLayout && handleSetDefaultMap(currentLayout)}
+                            disabled={!currentLayout || isCurrentDefault || isSettingDefaultMap || Boolean(deletingMapId)}
+                            aria-label={
+                              currentLayout
+                                ? (isCurrentDefault ? `${currentLayout.name} đang là bản đồ mặc định` : `Đặt ${currentLayout.name} làm bản đồ mặc định`)
+                                : 'Đặt bản đồ mặc định'
+                            }
+                            title={
+                              !currentLayout
+                                ? 'Chưa có bản đồ'
+                                : isCurrentDefault
+                                  ? `"${currentLayout.name}" đang là bản đồ mặc định`
+                                  : `Đặt "${currentLayout.name}" làm bản đồ mặc định`
+                            }
+                            className={`p-1.5 rounded-lg border transition-colors shrink-0 ${
+                              isCurrentDefault
+                                ? 'border-[#E7D8AF] bg-[#FDF4DC] text-[#9E6B15] cursor-default'
+                                : 'border-[#D3BF9C] bg-white text-[#4E4A42] hover:bg-[#FDF4DC] hover:text-[#9E6B15] cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed'
+                            }`}
+                          >
+                            <Star className={`h-3.5 w-3.5 ${isCurrentDefault ? 'fill-current' : ''}`} />
+                          </button>
                           <button
                             type="button"
                             onClick={() => setMapListReload((value) => value + 1)}

@@ -13,6 +13,7 @@ from typing import Annotated, Any, List, Optional
 import yaml
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from fastapi.responses import FileResponse
+from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.exc import ProgrammingError, SQLAlchemyError
 
@@ -27,9 +28,17 @@ from app.services.physical_map_storage import (
     MapNameConflict, MapStorageError, MapVersionConflict, cached_map_files, delete_published_map,
     map_write_lock, reserve_map_name,
 )
+from app.services.system_settings_service import (
+    get_default_physical_map_id,
+    set_default_physical_map_id,
+)
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+
+
+class SetDefaultMapRequest(BaseModel):
+    map_id: str
 
 
 def _sanitize_map_name(map_name: str, fallback: str = "") -> str:
@@ -460,7 +469,50 @@ async def list_map_layouts(repo: MapRepository = Depends(get_map_repository)):
             (entry.get("name") or entry.get("map_id") or "").casefold(),
         )
     )
-    return {"status": "SUCCESS", "maps": layouts}
+    default_map_id = get_default_physical_map_id()
+    matched_default = next(
+        (entry["map_id"] for entry in layouts if entry["map_id"].casefold() == default_map_id.casefold()),
+        None,
+    )
+    effective_default_id = matched_default or default_map_id
+    for entry in layouts:
+        entry["is_default"] = entry["map_id"].casefold() == effective_default_id.casefold()
+    return {"status": "SUCCESS", "default_map_id": effective_default_id, "maps": layouts}
+
+
+@router.put("/default", summary="Đặt bản đồ mặc định của hệ thống", dependencies=[Depends(require_admin)])
+async def update_default_physical_map(
+    body: SetDefaultMapRequest,
+    repo: MapRepository = Depends(get_map_repository),
+):
+    requested = (body.map_id or "").strip()
+    safe_name = _sanitize_map_name(requested)
+    if not safe_name or safe_name != requested or safe_name.startswith("pending_"):
+        raise HTTPException(status_code=400, detail="Tên bản đồ không hợp lệ.")
+
+    # Resolve canonical map_id from local maps or cloud maps
+    canonical_id: Optional[str] = None
+    maps_dir = get_robot_maps_dir()
+    if os.path.isdir(maps_dir):
+        for fname in os.listdir(maps_dir):
+            if fname.endswith(".yaml") and not fname.startswith("pending_"):
+                stem = os.path.splitext(fname)[0]
+                if stem.casefold() == safe_name.casefold():
+                    canonical_id = stem
+                    break
+    if canonical_id is None:
+        cloud_entries = await _cloud_layouts(repo)
+        match = next(
+            (e["map_id"] for e in cloud_entries if e["map_id"].casefold() == safe_name.casefold()),
+            None,
+        )
+        canonical_id = match
+
+    if canonical_id is None:
+        raise HTTPException(status_code=404, detail=f"Không tìm thấy bản đồ '{requested}'.")
+
+    saved_id = set_default_physical_map_id(canonical_id)
+    return {"status": "SUCCESS", "default_map_id": saved_id}
 
 
 @router.get("/layouts/{map_name}/image", summary="Ảnh PGM của map SLAM (hàng 0 là đỉnh ảnh)", dependencies=[Depends(require_admin)])
@@ -512,8 +564,11 @@ async def _delete_saved_map(map_name: str, include_cloud: bool, cloud_version: i
     if not safe_name or safe_name != map_name or safe_name.startswith("pending_"):
         raise HTTPException(status_code=400, detail="Tên bản đồ không hợp lệ")
     name_key = os.path.normcase(safe_name)
-    if safe_name.casefold() == "maplastest":
-        raise HTTPException(status_code=409, detail="Đây là bản đồ mặc định của hệ thống.")
+    if safe_name.casefold() == get_default_physical_map_id().casefold():
+        raise HTTPException(
+            status_code=409,
+            detail="Đây là bản đồ mặc định của hệ thống. Hãy chọn bản đồ mặc định khác trước khi xóa.",
+        )
 
     runtime = await asyncio.to_thread(ros2_runtime_service.get_status, refresh_map=True)
     active_map = os.path.normcase(runtime.get("active_map") or "")

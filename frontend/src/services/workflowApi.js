@@ -6,9 +6,15 @@ export const SIMULATOR_MAP_ID = 'simulator-lobby-v2';
 const mapQuery = (mapId) => (mapId ? `?${new URLSearchParams({ map_id: mapId })}` : '');
 
 export const DEFAULT_PHYSICAL_MAP_ID = 'MapLastest';
+let activeDefaultPhysicalMapId = DEFAULT_PHYSICAL_MAP_ID;
 
-export function isDefaultPhysicalMap(mapId) {
-  return mapId?.toUpperCase() === DEFAULT_PHYSICAL_MAP_ID.toUpperCase();
+export function getDefaultPhysicalMapId() {
+  return activeDefaultPhysicalMapId;
+}
+
+export function isDefaultPhysicalMap(mapId, defaultMapId = activeDefaultPhysicalMapId) {
+  if (!mapId || !defaultMapId) return false;
+  return mapId.toUpperCase() === String(defaultMapId).toUpperCase();
 }
 
 /**
@@ -349,7 +355,27 @@ export async function listMapLayouts(signal) {
   }
   if (!res.ok) throw new Error(`Backend trả lỗi ${res.status} khi tải danh sách bản đồ.`);
   const data = await res.json();
+  if (typeof data?.default_map_id === 'string' && data.default_map_id.trim()) {
+    activeDefaultPhysicalMapId = data.default_map_id.trim();
+  }
   return data.maps || [];
+}
+
+/**
+ * Đặt bản đồ SLAM mặc định của hệ thống (lưu trên backend)
+ */
+export async function setDefaultPhysicalMap(mapId) {
+  const res = await fetch(`${API_BASE}/map/default`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...getAuthHeaders() },
+    body: JSON.stringify({ map_id: mapId }),
+  });
+  if (!res.ok) throw await errorFromResponse(res, 'Không thể đặt bản đồ mặc định.');
+  const data = await res.json();
+  if (typeof data?.default_map_id === 'string' && data.default_map_id.trim()) {
+    activeDefaultPhysicalMapId = data.default_map_id.trim();
+  }
+  return data;
 }
 
 /**

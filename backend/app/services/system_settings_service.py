@@ -23,6 +23,7 @@ SETTINGS_FILE = DATA_DIR / "system_settings.json"
 DEFAULT_HOTEL_NAME = "Aurora Grand Hotel"
 DEFAULT_HOTEL_ADDRESS = "5 Truong Sa Street, Ngu Hanh Son Ward, Da Nang, Vietnam"
 DEFAULT_SYSTEM_TIMEZONE = "Asia/Ho_Chi_Minh"
+DEFAULT_PHYSICAL_MAP_ID = "MapLastest"
 
 LEGACY_PLACEHOLDER_ADDRESSES = frozenset({
     "123 main st, cityville",
@@ -126,6 +127,7 @@ def _default_settings_dict() -> Dict[str, Any]:
         "system_timezone": DEFAULT_SYSTEM_TIMEZONE,
         "session_timeout": "30 Minutes",
         "force_2fa": True,
+        "default_physical_map_id": DEFAULT_PHYSICAL_MAP_ID,
         "updated_at": None,
     }
 
@@ -149,6 +151,10 @@ class SystemSettingsService:
         system_timezone = normalize_timezone(raw.get("system_timezone"))
         session_timeout = str(raw.get("session_timeout") or "").strip() or defaults["session_timeout"]
         force_2fa = bool(raw.get("force_2fa", defaults["force_2fa"]))
+        default_physical_map_id = (
+            str(raw.get("default_physical_map_id") or "").strip()
+            or defaults["default_physical_map_id"]
+        )
         updated_at = raw.get("updated_at")
         return {
             "hotel_name": hotel_name,
@@ -156,6 +162,7 @@ class SystemSettingsService:
             "system_timezone": system_timezone,
             "session_timeout": session_timeout,
             "force_2fa": force_2fa,
+            "default_physical_map_id": default_physical_map_id,
             "updated_at": updated_at,
         }
 
@@ -228,6 +235,11 @@ class SystemSettingsService:
         if "force_2fa" in updates and updates["force_2fa"] is not None:
             merged["force_2fa"] = bool(updates["force_2fa"])
 
+        if "default_physical_map_id" in updates and updates["default_physical_map_id"] is not None:
+            cleaned_map_id = str(updates["default_physical_map_id"]).strip()
+            if cleaned_map_id:
+                merged["default_physical_map_id"] = cleaned_map_id
+
         merged["updated_at"] = datetime.now(timezone.utc).isoformat()
         saved = self._save(self._sanitize(merged))
         return {
@@ -247,6 +259,17 @@ def get_system_settings() -> Dict[str, Any]:
 def get_system_timezone() -> str:
     """Return active system IANA timezone (e.g. 'Asia/Ho_Chi_Minh')."""
     return system_settings_service.get_timezone()
+
+
+def get_default_physical_map_id() -> str:
+    """Return active default physical SLAM map ID."""
+    return str(system_settings_service._load().get("default_physical_map_id") or DEFAULT_PHYSICAL_MAP_ID)
+
+
+def set_default_physical_map_id(map_id: str) -> str:
+    """Persist a new default physical SLAM map ID."""
+    saved = system_settings_service.update_settings({"default_physical_map_id": map_id})
+    return str(saved.get("default_physical_map_id") or DEFAULT_PHYSICAL_MAP_ID)
 
 
 def get_system_tzinfo() -> tzinfo:

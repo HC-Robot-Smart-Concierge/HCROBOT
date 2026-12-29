@@ -890,13 +890,13 @@ const RobotProfileWorkspace = ({
     : (isEN ? 'No data yet' : 'Chưa có dữ liệu');
 
   return (
-    <div className="w-full h-full flex flex-col overflow-hidden" style={{ backgroundColor: '#FAF6EB', color: '#252823' }}>
+    <div className="w-full h-full flex flex-col overflow-hidden" style={{ backgroundColor: '#FFFFFF', color: '#252823' }}>
       <ToastNotification message={toast?.msg} onClose={dismissToast} isError={toast?.isError} />
 
       {/* Header */}
       <div
         className="min-h-16 px-5 py-3 border-b flex flex-wrap items-center justify-between gap-3 shrink-0 lg:flex-nowrap"
-        style={{ borderColor: '#D3BF9C', backgroundColor: '#FAF6EB' }}
+        style={{ borderColor: '#D3BF9C', backgroundColor: '#FFFFFF' }}
       >
         <div className="min-w-0">
           <h2 className="text-sm sm:text-base font-bold tracking-tight truncate">

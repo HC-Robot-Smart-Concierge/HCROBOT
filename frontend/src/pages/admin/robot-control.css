@@ -1,5 +1,5 @@
 .robot-control-page { --robot-line: #D3BF9C; --robot-muted: #4E4A42; --robot-accent: #252823; }
-.robot-page-heading { display: flex; justify-content: space-between; align-items: center; gap: 16px; height: var(--admin-header-height, 4rem); box-sizing: border-box; padding: 0 20px; border-bottom: 1px solid var(--admin-header-border, var(--robot-line)); background: #FAF6EB; flex-shrink: 0; }
+.robot-page-heading { display: flex; justify-content: space-between; align-items: center; gap: 16px; height: var(--admin-header-height, 4rem); box-sizing: border-box; padding: 0 20px; border-bottom: 1px solid var(--admin-header-border, var(--robot-line)); background: #FFFFFF; flex-shrink: 0; }
 .robot-control-page .robot-status-bar { background: #F2ECE1 !important; border-color: var(--robot-line) !important; gap: 8px 12px; flex-wrap: wrap; min-height: 42px; font-family: inherit; flex-shrink: 0; }
 .robot-status-bar > div { flex-wrap: wrap; }
 .robot-health-chip { display: inline-flex; align-items: center; gap: 5px; padding: 4px 8px; border: 1px solid var(--robot-line); border-radius: 6px; background: #FCFAF4; color: var(--robot-muted); font-size: 11px; font-weight: 600; white-space: nowrap; }

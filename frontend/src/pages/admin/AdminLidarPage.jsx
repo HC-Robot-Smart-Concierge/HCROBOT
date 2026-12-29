@@ -1523,7 +1523,7 @@ export const AdminLidarPage = ({ currentUser, initialView = 'slam', robotId }) =
   };
 
   return (
-    <div className="robot-control-page w-full h-full flex flex-col overflow-hidden font-sans select-none" style={{ background: '#FAF6EB', color: '#252823' }}>
+    <div className="robot-control-page w-full h-full flex flex-col overflow-hidden font-sans select-none" style={{ background: '#FFFFFF', color: '#252823' }}>
       <header className="robot-page-heading">
         <div className="min-w-0 flex items-center gap-2.5 flex-wrap">
           <h2 className="text-sm sm:text-base font-bold tracking-tight leading-tight truncate" style={{ color: '#252823' }}>

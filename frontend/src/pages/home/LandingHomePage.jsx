@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowUp, ArrowUpRight, ChevronDown, Download, Globe, Menu, X } from 'lucide-react';
+import { ArrowUp, ArrowUpRight, Check, ChevronDown, Download, Globe, Menu, X } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 import { usePwaInstall } from '../../hooks/usePwaInstall';
 import { Features, Hero, HomeDialog, Introduction } from './HomeMedia';
@@ -8,6 +8,10 @@ import { HOME_COPY } from './homeCopy';
 import './landing.css';
 
 const SECTIONS = ['overview', 'hardware', 'about', 'policy'];
+const LOCALES = [
+  { code: 'EN', label: 'English' },
+  { code: 'VI', label: 'Tiếng Việt' },
+];
 
 function Wordmark() {
   return (
@@ -15,6 +19,76 @@ function Wordmark() {
       <img src="/hc-robot-logo.png" alt="" width="352" height="352" />
       HC-ROBOT
     </span>
+  );
+}
+
+function LocaleMenu({ language, label, onChange }) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef(null);
+  const triggerRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return;
+    function onPointerDown(event) {
+      if (!rootRef.current?.contains(event.target)) setOpen(false);
+    }
+    function onKeyDown(event) {
+      if (event.key === 'Escape') {
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
+    }
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open]);
+
+  function selectLocale(code) {
+    onChange(code);
+    setOpen(false);
+    triggerRef.current?.focus();
+  }
+
+  return (
+    <div className={`home-locale ${open ? 'is-open' : ''}`} ref={rootRef}>
+      <button
+        type="button"
+        ref={triggerRef}
+        className="home-locale-trigger"
+        aria-label={label}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => setOpen(v => !v)}
+      >
+        <Globe size={16} aria-hidden />
+        <span>{language}</span>
+        <ChevronDown size={13} className="home-locale-chevron" aria-hidden />
+      </button>
+      {open && (
+        <div className="home-locale-menu" role="listbox" aria-label={label}>
+          {LOCALES.map(item => {
+            const active = language === item.code;
+            return (
+              <button
+                key={item.code}
+                type="button"
+                role="option"
+                aria-selected={active}
+                className={`home-locale-option ${active ? 'is-active' : ''}`}
+                onClick={() => selectLocale(item.code)}
+              >
+                <span className="home-locale-code">{item.code}</span>
+                <span className="home-locale-label">{item.label}</span>
+                {active && <Check size={15} className="home-locale-check" aria-hidden />}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -105,13 +179,7 @@ export const LandingHomePage = ({ currentUser, isRobot, onNavigateToLogin, onNav
             {getApp}
           </nav>
           <div className="home-tools">
-            <label className="home-locale">
-              <Globe size={17} aria-hidden />{language}<ChevronDown size={13} aria-hidden />
-              <select value={language} aria-label={copy.language} onChange={e => setLanguage(e.target.value)}>
-                <option value="EN">English</option>
-                <option value="VI">Tiếng Việt</option>
-              </select>
-            </label>
+            <LocaleMenu language={language} label={copy.language} onChange={setLanguage} />
             {getApp}
             <button className="home-login" onClick={currentUser && isRobot ? onNavigateToRobotDisplay : onNavigateToLogin}>
               <span>{currentUser?.full_name || currentUser?.name || copy.loginNav}</span>

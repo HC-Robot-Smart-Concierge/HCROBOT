@@ -212,7 +212,7 @@ async def seed_reception(session):
             SupportRequest(
                 ticket_code=ccg_code,
                 title="Cuộc gọi video hỗ trợ trực tiếp từ Robot",
-                room_number="Main Lobby Kiosk",
+                room_number="Main Lobby",
                 guest_name="Mr. A. Sterling",
                 status="Pending",
                 description="Khách cần nhân viên Concierge tư vấn trực tiếp về dịch vụ tour du thuyền và tiện ích VIP.",

@@ -887,7 +887,7 @@ Mô tả ngắn gọn về phạm vi và nội dung của tài liệu tại đâ
       {/* TOP HEADER BAR */}
       <div
         className="h-16 px-5 border-b flex items-center justify-between gap-4 shrink-0 sticky top-0 z-20"
-        style={{ borderColor: '#D3BF9C', backgroundColor: '#FAF6EB' }}
+        style={{ borderColor: '#D3BF9C', backgroundColor: '#FFFFFF' }}
       >
         {/* Title and Subtitle */}
         <div className="min-w-0">

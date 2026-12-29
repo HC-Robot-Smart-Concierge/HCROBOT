@@ -86,7 +86,7 @@ async def create_reception_request(
 ):
     """
     ### Mô tả nghiệp vụ:
-    Khách hàng (qua Robot Kiosk) hoặc Nhân viên quầy tạo mới một yêu cầu Lễ tân:
+    Khách hàng (qua Màn hình Robot) hoặc Nhân viên quầy tạo mới một yêu cầu Lễ tân:
     - Đặt phòng mới hoặc giữ chỗ phòng nghỉ
     - Yêu cầu check-in sớm / check-out muộn
     - Hỗ trợ thủ tục hóa đơn hoặc đổi phòng

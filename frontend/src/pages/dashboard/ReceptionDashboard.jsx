@@ -478,7 +478,7 @@ export const ReceptionDashboard = ({ onNotify = () => {}, onNavigate }) => {
   }, [rooms, roomStatusFilter, roomSearchQuery]);
 
   return (
-    <div className="staff-page-body reception-dashboard flex-1 overflow-y-auto custom-scrollbar bg-[#FCFAF4] font-sans">
+    <div className="staff-page-body reception-dashboard flex-1 overflow-y-auto custom-scrollbar bg-white font-sans">
       <div className="staff-page-container w-full max-w-[1180px] mx-auto px-6 sm:px-8 pt-4 pb-12">
         {/* Header toolbar */}
         <StaffPageHeader className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#E2D3B9] mb-4">

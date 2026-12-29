@@ -5,10 +5,10 @@ export const SIMULATOR_MAP_ID = 'simulator-lobby-v2';
 
 const mapQuery = (mapId) => (mapId ? `?${new URLSearchParams({ map_id: mapId })}` : '');
 
-export const DEFAULT_PHYSICAL_MAP_ID = 'MAP_MAIN';
+export const DEFAULT_PHYSICAL_MAP_ID = 'MapLastest';
 
 export function isDefaultPhysicalMap(mapId) {
-  return mapId?.toUpperCase() === DEFAULT_PHYSICAL_MAP_ID;
+  return mapId?.toUpperCase() === DEFAULT_PHYSICAL_MAP_ID.toUpperCase();
 }
 
 /**

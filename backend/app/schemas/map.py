@@ -44,6 +44,7 @@ class ZoneSchema(BaseModel):
     floor: str = "Sảnh Tầng 1"
     description: Optional[str] = None
     map_id: Optional[str] = Field(None, description="ID map SLAM chứa vùng này")
+    room_waypoint_id: Optional[str] = Field(None, description="ID waypoint tự động gắn với phòng (nếu type == ROOM)")
 
     @model_validator(mode='after')
     def validate_speed_zone(self):

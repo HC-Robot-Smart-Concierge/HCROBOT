@@ -84,10 +84,11 @@ def _waypoint_out(w, *, include_map_id: bool = True) -> Waypoint:
 
 def _zone_out(z, *, include_map_id: bool = True) -> ZoneSchema:
     extra = {"map_id": z.map_id} if include_map_id else {}
+    zone_type = z.type or "KEEP_OUT"
     return ZoneSchema(
         id=z.id,
         name=z.name,
-        type=z.type or "KEEP_OUT",
+        type=zone_type,
         x=z.x,
         y=z.y,
         width=z.width,
@@ -97,6 +98,7 @@ def _zone_out(z, *, include_map_id: bool = True) -> ZoneSchema:
         speed_limit=z.speed_limit,
         floor=z.floor,
         description=z.description,
+        room_waypoint_id=room_waypoint_id(z.id) if zone_type.upper() == "ROOM" else None,
         **extra,
     )
 
@@ -205,7 +207,6 @@ async def _save_zone_record(zone_id: str, zone: ZoneSchema, repo: MapRepository)
         room_waypoint=waypoint.model_dump(exclude={"id", "updated_at"}) if waypoint else None,
     )
     return SavedZone(**_zone_out(saved).model_dump(),
-                     room_waypoint_id=room_waypoint_id(zone_id) if zone.type == "ROOM" else None,
                      waypoint=waypoint, waypoint_message=waypoint_message)
 
 
@@ -234,6 +235,24 @@ async def update_waypoint(waypoint_id: str, wp: Waypoint, repo: MapRepository = 
 
 @router.delete("/waypoints/{waypoint_id}", summary="Xóa điểm Waypoint / Endpoint", dependencies=[Depends(require_admin)])
 async def delete_waypoint(waypoint_id: str, repo: MapRepository = Depends(get_map_repository)):
+    existing = await repo.get_waypoint_by_id(waypoint_id)
+    if not existing:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy Waypoint")
+
+    zones = await repo.list_zones(existing.map_id)
+    linked_room = next(
+        (z for z in zones if (z.type or "").upper() == "ROOM" and room_waypoint_id(z.id) == waypoint_id),
+        None,
+    )
+    if linked_room is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                f"Điểm dừng này đang gắn với phòng '{linked_room.name}'. "
+                "Bạn chỉ có thể di chuyển điểm dừng hoặc xóa phòng tương ứng."
+            ),
+        )
+
     deleted = await repo.delete_waypoint(waypoint_id)
     if not deleted:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Không tìm thấy Waypoint")

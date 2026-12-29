@@ -79,15 +79,46 @@ def require_available_local_map_name(map_id: str, name: str) -> None:
                     raise MapNameConflict(name)
 
 
+def _layout_sort_timestamp(entry: dict) -> float:
+    raw = entry.get("updated_at")
+    if isinstance(raw, datetime):
+        dt = raw if raw.tzinfo is not None else raw.replace(tzinfo=timezone.utc)
+        return dt.timestamp()
+    if isinstance(raw, str) and raw.strip():
+        try:
+            dt = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=timezone.utc)
+            return dt.timestamp()
+        except ValueError:
+            pass
+    return 0.0
+
+
 async def _cloud_layouts(repo: MapRepository) -> list[dict]:
     try:
-        rows = await repo.db.scalars(select(SavedPhysicalMap).order_by(SavedPhysicalMap.id))
+        rows = await repo.db.scalars(
+            select(SavedPhysicalMap).order_by(SavedPhysicalMap.updated_at.desc(), SavedPhysicalMap.id)
+        )
     except ProgrammingError as exc:
         if getattr(exc.orig, "sqlstate", None) != "42P01":
             raise
         # Older databases can still serve local maps before the map migration.
         return []
-    return [{**row.layout, "map_id": row.id, "name": row.name, "version": row.version} for row in rows]
+    return [
+        {
+            **row.layout,
+            "map_id": row.id,
+            "name": row.name,
+            "version": row.version,
+            "updated_at": (
+                row.updated_at.astimezone(timezone.utc).isoformat()
+                if row.updated_at and row.updated_at.tzinfo is not None
+                else (row.updated_at.replace(tzinfo=timezone.utc).isoformat() if row.updated_at else row.layout.get("updated_at"))
+            ),
+        }
+        for row in rows
+    ]
 
 
 async def _cloud_map(repo: MapRepository, map_id: str) -> SavedPhysicalMap | None:
@@ -419,8 +450,16 @@ async def list_map_layouts(repo: MapRepository = Depends(get_map_repository)):
         for entry in layouts:
             if row := published.pop(entry["map_id"], None):
                 entry["version"] = row["version"]
+                if row.get("updated_at"):
+                    entry["updated_at"] = row["updated_at"]
         local_ids = {entry["map_id"].casefold() for entry in layouts}
         layouts.extend(entry for entry in published.values() if entry["map_id"].casefold() not in local_ids)
+    layouts.sort(
+        key=lambda entry: (
+            -_layout_sort_timestamp(entry),
+            (entry.get("name") or entry.get("map_id") or "").casefold(),
+        )
+    )
     return {"status": "SUCCESS", "maps": layouts}
 
 
@@ -473,7 +512,7 @@ async def _delete_saved_map(map_name: str, include_cloud: bool, cloud_version: i
     if not safe_name or safe_name != map_name or safe_name.startswith("pending_"):
         raise HTTPException(status_code=400, detail="Tên bản đồ không hợp lệ")
     name_key = os.path.normcase(safe_name)
-    if safe_name.casefold() == "map_main":
+    if safe_name.casefold() == "maplastest":
         raise HTTPException(status_code=409, detail="Đây là bản đồ mặc định của hệ thống.")
 
     runtime = await asyncio.to_thread(ros2_runtime_service.get_status, refresh_map=True)

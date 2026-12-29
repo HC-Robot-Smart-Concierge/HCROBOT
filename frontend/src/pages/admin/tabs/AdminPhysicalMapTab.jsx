@@ -457,6 +457,34 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     ...zones.filter((zone) => zone.type === ROOM_ZONE.type),
     ...zones.filter((zone) => zone.type !== ROOM_ZONE.type),
   ], [zones]);
+  const roomByWaypointId = useMemo(() => {
+    const map = new Map();
+    for (const z of zones) {
+      if (z.type === ROOM_ZONE.type && z.room_waypoint_id) {
+        map.set(z.room_waypoint_id, z);
+      }
+    }
+    for (const ep of endpoints) {
+      if (!map.has(ep.id) && typeof ep.id === 'string' && ep.id.startsWith('room-')) {
+        const match = zones.find(
+          (z) =>
+            z.type === ROOM_ZONE.type &&
+            (z.room_waypoint_id === ep.id ||
+              (z.name || '').trim().toLowerCase() === (ep.name || '').trim().toLowerCase())
+        );
+        if (match) map.set(ep.id, match);
+      }
+    }
+    return map;
+  }, [zones, endpoints]);
+  const waypointByRoomId = useMemo(() => {
+    const map = new Map();
+    for (const [wpId, room] of roomByWaypointId.entries()) {
+      const ep = endpoints.find((item) => item.id === wpId);
+      if (ep) map.set(room.id, ep);
+    }
+    return map;
+  }, [roomByWaypointId, endpoints]);
   const [routeDraft, setRouteDraft] = useState(null);
   const [routeBinding, setRouteBinding] = useState(null);
   const [isPickingRoute, setIsPickingRoute] = useState(false);
@@ -475,10 +503,36 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
 
   // Che do chon va sua Endpoint / Zone
   const [selectedEndpoint, setSelectedEndpoint] = useState(null);
+  const selectedEndpointRoom = selectedEndpoint ? roomByWaypointId.get(selectedEndpoint.id) || null : null;
   const [selectedZone, setSelectedZone] = useState(null);
   const [selectedZoneVertex, setSelectedZoneVertex] = useState(null);
   const [zoneEdgeHover, setZoneEdgeHover] = useState(null);
   const deleteZoneVertexRef = useRef(null);
+  const [mapUndoStack, setMapUndoStack] = useState([]);
+  const lastUndoCoalesceRef = useRef({ key: null, time: 0 });
+  const undoMapEditRef = useRef(null);
+  const cloneMapAnnotation = (item) => (item ? JSON.parse(JSON.stringify(item)) : item);
+  const pushMapUndo = (entry, coalesceKey = null) => {
+    const now = Date.now();
+    if (
+      coalesceKey &&
+      lastUndoCoalesceRef.current.key === coalesceKey &&
+      now - lastUndoCoalesceRef.current.time < 800
+    ) {
+      lastUndoCoalesceRef.current.time = now;
+      setMapUndoStack((prev) => {
+        if (!prev.length) return [entry];
+        const last = prev[prev.length - 1];
+        if (last.type === entry.type) {
+          return [...prev.slice(0, -1), { ...last, after: entry.after }];
+        }
+        return [...prev.slice(-39), entry];
+      });
+      return;
+    }
+    lastUndoCoalesceRef.current = { key: coalesceKey, time: coalesceKey ? now : 0 };
+    setMapUndoStack((prev) => [...prev.slice(-39), entry]);
+  };
   useEffect(() => { setSelectedZoneVertex(null); setZoneEdgeHover(null); }, [selectedZone?.id]);
   const [hasUnsavedEndpoints, setHasUnsavedEndpoints] = useState(false);
   const dirtyEndpointsRef = useRef(new Map());
@@ -924,6 +978,8 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     setMapImageError('');
     setEndpoints([]);
     setZones([]);
+    setMapUndoStack([]);
+    lastUndoCoalesceRef.current = { key: null, time: 0 };
     setAnnotationError('');
 
     let imageRetryTimer;
@@ -1476,6 +1532,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
       map_id: mapConfig.mapId,
     };
     const nextList = [...endpoints, newEp];
+    pushMapUndo({ type: 'ADD_ENDPOINT', endpoint: cloneMapAnnotation(newEp) });
     setEndpoints(nextList);
     setSelectedEndpoint(newEp);
     setSelectedZone(null);
@@ -1531,6 +1588,14 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
       const tmpl = getEndpointTemplateInfo(value);
       updated.color = tmpl.color || updated.color;
     }
+    pushMapUndo(
+      {
+        type: 'UPDATE_ENDPOINT',
+        before: cloneMapAnnotation(selectedEndpoint),
+        after: cloneMapAnnotation(updated),
+      },
+      `ep:${selectedEndpoint.id}:${field}`
+    );
     setSelectedEndpoint(updated);
     const nextList = endpoints.map((ep) => (ep.id === updated.id ? updated : ep));
     setEndpoints(nextList);
@@ -1592,8 +1657,18 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     return () => clearTimeout(timer);
   }, [endpoints, hasUnsavedEndpoints, dragState, mapConfig.mapId]);
 
-  const handleDeleteEndpoint = (id) => {
+  const handleDeleteEndpoint = (id, { skipHistory = false } = {}) => {
     const target = endpoints.find((ep) => ep.id === id);
+    if (!skipHistory && roomByWaypointId.has(id)) {
+      const ownerRoom = roomByWaypointId.get(id);
+      setNavStatus(
+        `Điểm dừng "${ownerRoom?.name || target?.name || id}" đang gắn với phòng — chỉ được di chuyển vị trí, không thể xóa lẻ.`
+      );
+      return;
+    }
+    if (target && !skipHistory) {
+      pushMapUndo({ type: 'DELETE_ENDPOINT', endpoint: cloneMapAnnotation(target) });
+    }
     const dirty = dirtyEndpointsRef.current;
     const pendingEdit = dirty.get(id);
     const nextList = endpoints.filter((ep) => ep.id !== id);
@@ -1661,6 +1736,13 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     const name = room.name.trim();
     if (!name) throw new Error('Nhập tên cho phòng trước khi lưu.');
     const result = await queueAnnotationWrite(`zone:${room.id}`, () => saveZone({ ...room, name }));
+    if (result?.room_waypoint_id && viewConfigRef.current.mapId === room.map_id) {
+      setZones((current) =>
+        current.map((z) =>
+          z.id === room.id ? { ...z, room_waypoint_id: result.room_waypoint_id } : z
+        )
+      );
+    }
     syncRoomWaypoint(result.room_waypoint_id, result.waypoint, room.map_id);
     setDirtyRooms((current) => {
       if (current.get(room.id) !== room) return current;
@@ -1726,6 +1808,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
       return false;
     }
     const nextList = [...zones, newZone];
+    pushMapUndo({ type: 'ADD_ZONE', zone: cloneMapAnnotation(newZone) });
     setZones(nextList);
     setSelectedZone(newZone);
     setSelectedEndpoint(null);
@@ -1759,6 +1842,11 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
       return true;
     }
     const updated = result.zone;
+    pushMapUndo({
+      type: 'UPDATE_ZONE',
+      before: cloneMapAnnotation(selectedZone),
+      after: cloneMapAnnotation(updated),
+    });
     const nextList = zones.map((z) => z.id === updated.id ? updated : z);
     setZones(nextList);
     setSelectedZone(updated);
@@ -1810,6 +1898,14 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
       rejectZoneRule(conflict);
       return false;
     }
+    pushMapUndo(
+      {
+        type: 'UPDATE_ZONE',
+        before: cloneMapAnnotation(selectedZone),
+        after: cloneMapAnnotation(updated),
+      },
+      `zone:${selectedZone.id}:${field}`
+    );
     setSelectedZone(updated);
     const nextList = zones.map((z) => (z.id === updated.id ? updated : z));
     setZones(nextList);
@@ -1878,8 +1974,18 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     }
   };
 
-  const handleDeleteZone = (id) => {
+  const handleSaveAllMapItems = async () => {
+    const tasks = [];
+    if (hasUnsavedEndpoints) tasks.push(handleSaveEndpoints());
+    if (hasUnsavedMapZones && isZoneSpeedValid) tasks.push(handleSaveZones());
+    await Promise.all(tasks);
+  };
+
+  const handleDeleteZone = (id, { skipHistory = false } = {}) => {
     const target = zones.find((z) => z.id === id);
+    if (target && !skipHistory) {
+      pushMapUndo({ type: 'DELETE_ZONE', zone: cloneMapAnnotation(target) });
+    }
     if (target?.type === ROOM_ZONE.type) {
       const dirtyRoom = dirtyRooms.get(id);
       setZones((current) => current.filter((zone) => zone.id !== id));
@@ -3151,11 +3257,17 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
         if (finishedDrag.inserted) setSelectedZoneVertex(null);
         rejectZoneRule(geometryError || conflict);
       } else if (zone) {
+        const prevZone = { ...zone, ...finishedDrag.orig };
+        pushMapUndo({
+          type: 'UPDATE_ZONE',
+          before: cloneMapAnnotation(prevZone),
+          after: cloneMapAnnotation(zone),
+        });
         const nextList = zones.map((z) => z.id === zone.id ? zone : z);
         setZones(nextList);
         persistZone(zone, finishedDrag.inserted
           ? `Đã thêm đỉnh ${finishedDrag.vertex + 1} vào vùng "${zone.name}" • ${zone.vertices.length} đỉnh`
-          : `Đã cập nhật vùng "${zone.name}" (${Number(zone.width).toFixed(2)} × ${Number(zone.height).toFixed(2)} m • ${normalizeZoneYaw(zone.yaw)}°)`, { ...zone, ...finishedDrag.orig });
+          : `Đã cập nhật vùng "${zone.name}" (${Number(zone.width).toFixed(2)} × ${Number(zone.height).toFixed(2)} m • ${normalizeZoneYaw(zone.yaw)}°)`, prevZone);
       }
       zoneEditRef.current = null;
     }
@@ -3170,6 +3282,13 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
         setSelectedEndpoint(reverted);
         rejectZoneRule(placement);
         return;
+      }
+      if (ep) {
+        pushMapUndo({
+          type: 'UPDATE_ENDPOINT',
+          before: cloneMapAnnotation({ ...ep, x: finishedDrag.initX, y: finishedDrag.initY }),
+          after: cloneMapAnnotation(ep),
+        });
       }
     }
 
@@ -3504,11 +3623,109 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     }
   };
 
+  const canUndoMapEdit = mapUndoStack.length > 0 || Boolean(zoneDraft?.vertices?.length);
+
+  const handleUndoMapEdit = () => {
+    // 1. Nếu đang vẽ đa giác dở dang: hoàn tác đỉnh vừa chấm gần nhất
+    if (zoneDraft?.vertices?.length) {
+      const nextVertices = zoneDraft.vertices.slice(0, -1);
+      setZoneDraft(nextVertices.length ? { ...zoneDraft, vertices: nextVertices } : null);
+      setNavStatus(
+        nextVertices.length
+          ? `Đã hoàn tác đỉnh vừa chấm (còn ${nextVertices.length} đỉnh).`
+          : 'Đã hủy điểm bắt đầu đa giác.'
+      );
+      return;
+    }
+
+    if (mapUndoStack.length === 0) return;
+    const entry = mapUndoStack[mapUndoStack.length - 1];
+    setMapUndoStack((prev) => prev.slice(0, -1));
+    lastUndoCoalesceRef.current = { key: null, time: 0 };
+
+    if (entry.type === 'ADD_ENDPOINT') {
+      handleDeleteEndpoint(entry.endpoint.id, { skipHistory: true });
+      setNavStatus(`Đã hoàn tác thêm điểm mốc "${entry.endpoint.name}".`);
+      return;
+    }
+
+    if (entry.type === 'DELETE_ENDPOINT') {
+      const restored = cloneMapAnnotation(entry.endpoint);
+      const nextList = endpoints.some((ep) => ep.id === restored.id)
+        ? endpoints.map((ep) => (ep.id === restored.id ? restored : ep))
+        : [...endpoints, restored];
+      setEndpoints(nextList);
+      setSelectedEndpoint(restored);
+      setSelectedZone(null);
+      markEndpointDirty(restored.id);
+      if (rosClientRef.current?.isConnected) {
+        rosClientRef.current.publish('/hotel_waypoints', 'std_msgs/String', createWaypointSyncMsg(nextList));
+      }
+      setNavStatus(`Đã khôi phục điểm mốc "${restored.name}".`);
+      return;
+    }
+
+    if (entry.type === 'UPDATE_ENDPOINT') {
+      const restored = cloneMapAnnotation(entry.before);
+      const nextList = endpoints.some((ep) => ep.id === restored.id)
+        ? endpoints.map((ep) => (ep.id === restored.id ? restored : ep))
+        : [...endpoints, restored];
+      setEndpoints(nextList);
+      setSelectedEndpoint(restored);
+      setSelectedZone(null);
+      markEndpointDirty(restored.id);
+      if (rosClientRef.current?.isConnected) {
+        rosClientRef.current.publish('/hotel_waypoints', 'std_msgs/String', createWaypointSyncMsg(nextList));
+      }
+      setNavStatus(`Đã hoàn tác chỉnh sửa điểm mốc "${restored.name}".`);
+      return;
+    }
+
+    if (entry.type === 'ADD_ZONE') {
+      handleDeleteZone(entry.zone.id, { skipHistory: true });
+      setNavStatus(`Đã hoàn tác thêm "${entry.zone.name}".`);
+      return;
+    }
+
+    if (entry.type === 'DELETE_ZONE') {
+      const restored = cloneMapAnnotation(entry.zone);
+      const nextList = zones.some((z) => z.id === restored.id)
+        ? zones.map((z) => (z.id === restored.id ? restored : z))
+        : [...zones, restored];
+      setZones(nextList);
+      setSelectedZone(restored);
+      setSelectedEndpoint(null);
+      setSelectedZoneVertex(null);
+      persistZone(restored, `Đã khôi phục "${restored.name}"`);
+      return;
+    }
+
+    if (entry.type === 'UPDATE_ZONE') {
+      const restored = cloneMapAnnotation(entry.before);
+      const nextList = zones.some((z) => z.id === restored.id)
+        ? zones.map((z) => (z.id === restored.id ? restored : z))
+        : [...zones, restored];
+      setZones(nextList);
+      setSelectedZone(restored);
+      setSelectedEndpoint(null);
+      setSelectedZoneVertex(null);
+      persistZone(restored, `Đã hoàn tác chỉnh sửa "${restored.name}"`);
+    }
+  };
+  undoMapEditRef.current = handleUndoMapEdit;
+
   // Keyboard controls WASD
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.defaultPrevented) return;
       const key = e.key.toLowerCase();
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && key === 'z') {
+        if (!['INPUT', 'TEXTAREA', 'SELECT'].includes(e.target.tagName) && !e.target.isContentEditable) {
+          e.preventDefault();
+          undoMapEditRef.current?.();
+        }
+        return;
+      }
       if (key === 'escape') {
         if (isPickingRoute) {
           openPanelSection('ROUTES');
@@ -3704,6 +3921,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
             workflowOpen={workflowOpen} onWorkflow={() => isPickingRoute ? finishPicking() : handlePanelRail('ROUTES')}
             onSystem={() => openPanelSection('SYSTEM')} onFocusRobot={hasRobotPose || hasEscortPose ? focusRobot : null}
             navigating={isNavigating} onStop={handleStop}
+            canUndo={canUndoMapEdit} undoCount={mapUndoStack.length} onUndo={handleUndoMapEdit}
           />
           {runningRobot && (
             <PhysicalWorkflowActivity
@@ -4050,23 +4268,32 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
           {/* FLOATING ACTION BAR: CHINH SUA ENDPOINT */}
           {selectedEndpoint && (
             <div className="hc-cream-popup absolute bottom-5 left-1/2 -translate-x-1/2 z-20 flex items-center flex-nowrap whitespace-nowrap gap-2 px-3.5 py-2 rounded-xl border shadow-2xl backdrop-blur-md bg-[#FAF6EB]/95 border-[#D3BF9C] text-xs text-[#252823] max-w-[95%] overflow-x-auto">
-              {/* Dropdown Loai Endpoint */}
+              {/* Dropdown Loai Endpoint (khóa nếu là điểm dừng gắn phòng) */}
               <div className="flex items-center gap-1.5 shrink-0">
                 <span
                   className="w-2.5 h-2.5 rounded-full shrink-0"
                   style={{ backgroundColor: getEndpointTemplateInfo(selectedEndpoint.type).color }}
                 />
-                <select
-                  value={selectedEndpoint.type || 'WAYPOINT'}
-                  onChange={(e) => handleUpdateSelectedEndpoint('type', e.target.value)}
-                  className="px-2 py-1 rounded bg-slate-800 border border-slate-700 font-bold text-[11px] text-white focus:outline-none cursor-pointer"
-                >
-                  {OTTO_ENDPOINT_TEMPLATES.map((tmpl) => (
-                    <option key={tmpl.type} value={tmpl.type}>
-                      {tmpl.type === 'WAYPOINT' ? 'Waypoint' : tmpl.type === 'CHARGER' ? 'Trạm Sạc' : 'Điểm Đỗ'}
-                    </option>
-                  ))}
-                </select>
+                {selectedEndpointRoom ? (
+                  <span
+                    className="px-2 py-1 rounded bg-[#155f55] border border-[#155f55] font-bold text-[11px] text-white"
+                    title={`Điểm dừng gắn với phòng "${selectedEndpointRoom.name}" — chỉ có thể di chuyển, muốn xóa hãy xóa phòng.`}
+                  >
+                    Điểm phòng · Chỉ di chuyển
+                  </span>
+                ) : (
+                  <select
+                    value={selectedEndpoint.type || 'WAYPOINT'}
+                    onChange={(e) => handleUpdateSelectedEndpoint('type', e.target.value)}
+                    className="px-2 py-1 rounded bg-slate-800 border border-slate-700 font-bold text-[11px] text-white focus:outline-none cursor-pointer"
+                  >
+                    {OTTO_ENDPOINT_TEMPLATES.map((tmpl) => (
+                      <option key={tmpl.type} value={tmpl.type}>
+                        {tmpl.type === 'WAYPOINT' ? 'Waypoint' : tmpl.type === 'CHARGER' ? 'Trạm Sạc' : 'Điểm Đỗ'}
+                      </option>
+                    ))}
+                  </select>
+                )}
               </div>
 
               {/* Input Ten Endpoint */}
@@ -4146,15 +4373,17 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
                 <Save className={`w-3.5 h-3.5 ${isSavingEndpoints ? 'animate-spin' : ''}`} />
               </button>
 
-              {/* Nut Xoa Endpoint */}
-              <button
-                type="button"
-                onClick={() => handleDeleteEndpoint(selectedEndpoint.id)}
-                className="p-1.5 rounded-lg border text-rose-400 hover:text-white bg-rose-950/60 hover:bg-rose-900 border-rose-800 cursor-pointer transition-colors shrink-0"
-                title="Xóa điểm mốc này"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-              </button>
+              {/* Nut Xoa Endpoint (ẩn nếu waypoint đang gắn với phòng) */}
+              {!selectedEndpointRoom && (
+                <button
+                  type="button"
+                  onClick={() => handleDeleteEndpoint(selectedEndpoint.id)}
+                  className="p-1.5 rounded-lg border text-rose-400 hover:text-white bg-rose-950/60 hover:bg-rose-900 border-rose-800 cursor-pointer transition-colors shrink-0"
+                  title="Xóa điểm mốc này"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              )}
 
               {/* Nut Hoan Tat */}
               <button
@@ -4246,8 +4475,6 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
               />}
               {sectionKey === 'MAP_ITEMS' && (
                 <PhysicalMapItemsPanel
-                  activeTab={mapItemsTab}
-                  onTabChange={setMapItemsTab}
                   endpoints={endpoints}
                   selectedEndpoint={selectedEndpoint}
                   isNavigating={isNavigating}
@@ -4259,13 +4486,9 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
                     setAddEndpointType(nextType);
                     setAddEndpointName(null);
                   }}
-                  guidePointName={guidePointName}
-                  onGuidePointNameChange={setGuidePointName}
-                  hasUnsavedEndpoints={hasUnsavedEndpoints}
-                  isSavingEndpoints={isSavingEndpoints}
                   onStartPointPlacement={startPointPlacement}
                   onAddEndpoint={handleAddEndpoint}
-                  onSaveEndpoints={handleSaveEndpoints}
+                  onSelectEndpoint={selectMapEndpoint}
                   onNavigateToEndpoint={handleNavigateToEndpoint}
                   endpointNavigationLock={endpointNavigationLock}
                   onDeleteEndpoint={handleDeleteEndpoint}
@@ -4279,11 +4502,8 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
                   roomZoneType={ROOM_ZONE.type}
                   zoneTemplates={ZONE_TEMPLATES}
                   zoneShapePicker={zoneShapePicker}
-                  hasUnsavedMapZones={hasUnsavedMapZones}
                   isZoneSpeedValid={isZoneSpeedValid}
-                  isSavingZones={isSavingZones}
                   onToggleZoneDraw={toggleZoneDraw}
-                  onSaveZones={handleSaveZones}
                   onSelectZone={(zone) => {
                     setSelectedZone(zone);
                     setSelectedEndpoint(null);
@@ -4292,6 +4512,14 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
                   }}
                   onDeleteZone={handleDeleteZone}
                   zoneTemplate={zoneTemplate}
+                  roomByWaypointId={roomByWaypointId}
+                  waypointByRoomId={waypointByRoomId}
+                  hasUnsavedItems={hasUnsavedEndpoints || hasUnsavedMapZones}
+                  isSavingItems={isSavingEndpoints || isSavingZones}
+                  onSaveAllItems={handleSaveAllMapItems}
+                  canUndo={canUndoMapEdit}
+                  undoCount={mapUndoStack.length}
+                  onUndo={handleUndoMapEdit}
                 />
               )}
               {sectionKey === 'SYSTEM' && (

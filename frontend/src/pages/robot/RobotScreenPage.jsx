@@ -894,19 +894,6 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
   const escortMoving = escortInProgress && !escort.atDestination;
   const escortMovingRef = useRef(false);
   escortMovingRef.current = escortMoving;
-  const arrivalTranscription = useRef(null);
-  useEffect(() => {
-    if (!escort.atDestination) {
-      arrivalTranscription.current = null;
-    } else if (isTranscribing && !arrivalTranscription.current) {
-      // The guest has spoken. Don't spend their reply window waiting for speech recognition.
-      arrivalTranscription.current = escort.active;
-      void escort.arrivalTurn(true);
-    } else if (!isTranscribing && arrivalTranscription.current === escort.active) {
-      arrivalTranscription.current = null;
-      if (!isProcessingRef.current) void escort.arrivalTurn(false);
-    }
-  }, [escort.atDestination, escort.active, isTranscribing]);
 
   // Workflow Native Runner Hook (tích hợp Micro & Loa máy tính)
   const {
@@ -1550,6 +1537,45 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
     timer = setTimeout(checkSilence, timeoutMs);
     return () => clearTimeout(timer);
   }, [isKioskWorkflowTalking, escortInProgress, stepRun, workflowTalkTimeoutSec, isSpeaking, isSpeechPending, isSpeechActive, isProcessing, isTranscribing, isVideoCallOpen, isPinModalOpen, isFeedbackModalOpen, activeMenuType, isTaxiModalOpen, taxiFlowStage, isFacilitiesModalOpen, isRoomPickerOpen]);
+
+  // Giữ robot ở lại điểm đến trong lúc đang giao tiếp/phát thoại/mở dịch vụ;
+  // chỉ bắt đầu đếm ngược thời gian chờ (mặc định 10s) khi khách ngừng tương tác hoàn toàn.
+  const arrivalEngagedRef = useRef(null);
+  const isArrivalInteracting = Boolean(
+    isTranscribing ||
+    isProcessing ||
+    isSpeaking ||
+    isSpeechPending ||
+    isSpeechActive ||
+    isVideoCallOpen ||
+    isPinModalOpen ||
+    isFeedbackModalOpen ||
+    activeMenuType ||
+    isTaxiModalOpen ||
+    taxiFlowStage ||
+    isFacilitiesModalOpen ||
+    isRoomPickerOpen ||
+    isAutoQrModalOpen
+  );
+  useEffect(() => {
+    if (!escort.atDestination) {
+      arrivalEngagedRef.current = null;
+      return undefined;
+    }
+    if (isArrivalInteracting) {
+      arrivalEngagedRef.current = escort.active;
+      void escort.arrivalTurn(true);
+      const renewId = setInterval(() => {
+        void escort.arrivalTurn(true);
+      }, 25000);
+      return () => clearInterval(renewId);
+    }
+    if (arrivalEngagedRef.current === escort.active) {
+      arrivalEngagedRef.current = null;
+      void escort.arrivalTurn(false);
+    }
+    return undefined;
+  }, [escort.atDestination, escort.active, isArrivalInteracting]);
 
   const pausePromoForGuest = () => {
     if (!isIdlePromo) return;
@@ -3168,7 +3194,6 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
           return;
         }
       }
-      if (escort.atDestination) await escort.arrivalTurn(false);
       // Gửi toàn bộ truy vấn tới RAG Backend duy nhất (Single Source of Truth)
       const withWait = createReplyWait({
         language: fillerLang,
@@ -4746,7 +4771,9 @@ export const RobotScreenPage = ({ onLogout = () => { } }) => {
               escort.active.en ? 'Stop not confirmed. Please try again.' : 'Chưa xác nhận được lệnh dừng. Quý khách thử lại ạ.'
             ))}
           >
-            {escort.active.en ? 'Stop guidance' : 'Dừng dẫn đường'}
+            {escort.atDestination
+              ? (escort.active.en ? 'Return to route' : 'Quay lại tuyến')
+              : (escort.active.en ? 'Stop guidance' : 'Dừng dẫn đường')}
           </button>}
         </div>
       )}

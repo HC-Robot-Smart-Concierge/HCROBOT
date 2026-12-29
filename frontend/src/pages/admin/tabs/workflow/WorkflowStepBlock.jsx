@@ -487,9 +487,9 @@ export const WorkflowStepBlock = ({
                   ))}
                   <p>{vi ? 'Dùng {destination} để chèn tên nơi đến.' : 'Use {destination} to insert the destination name.'}</p>
                   <label className="flex flex-wrap items-center gap-2">
-                    {vi ? 'Chờ khách yêu cầu đi tiếp (giây)' : 'Wait for another destination (seconds)'}
+                    {vi ? 'Chờ khách phản hồi sau khi đến nơi (giây)' : 'Wait for guest response after arrival (seconds)'}
                     <input type="number" min="0" max="60" step="1" className={`${FLOW_INPUT_CLASS} w-16`}
-                      value={params.escort_arrival_wait_sec ?? 5}
+                      value={params.escort_arrival_wait_sec ?? 10}
                       onChange={(e) => {
                         const seconds = e.target.valueAsNumber;
                         handleFieldChange('escort_arrival_wait_sec', Number.isFinite(seconds)

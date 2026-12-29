@@ -114,3 +114,20 @@ async def test_stale_leg_cannot_depart(patrol, change):
         await api.start_escort(api.EscortConfirmation(confirmation=second["confirmation"]), user, repo)
     assert error.value.status_code == 409
     assert item["guest_escort"]["view"] == run
+
+
+@pytest.mark.asyncio
+async def test_default_arrival_wait_is_ten_seconds_and_cancel_finishes_wait_immediately(patrol):
+    runtime, item, repo, user = patrol
+    item["lanes"]["guest"][0]["params"].pop("escort_arrival_wait_sec", None)
+    lookup = dict(patrol_run_id="patrol", communicate_step_id="talk")
+    first = await api.resolve_escort(api.EscortLookup(destination="Sảnh", **lookup), user, repo)
+    token = api.EscortConfirmation(confirmation=first["confirmation"])
+    run = await api.start_escort(token, user, repo)
+    trip = item["guest_escort"]
+    assert trip["command"]["arrival_wait_sec"] == 10
+    runtime.apply_escort_event(item, dict(type="GUEST_ESCORT_ARRIVED", escort_id=run["id"], accepts_followup=True))
+    await api.escort_arrival_spoken(token, user)
+    assert 9 < trip["command"]["wait_until"] - time.time() <= 10
+    await api.cancel_escort(token, user)
+    assert trip["command"].get("finish_wait") is True

@@ -35,8 +35,10 @@ confirm = asked whether to start walking to the stated destination NOW. Use conf
 clear, unconditional present consent to that trip, including informal assent or readiness to follow.
 A new destination is escort, never confirm. Hesitation, questions, conditions, delays, reported
 speech or conflicting intent are unclear. Negative answers or requests to stop are cancel.
-arrival = just asked if they need another stop. Yes, another place or a place name alone means
-escort. Declining or finishing means cancel. destination = asked which place, accept a bare place.
+arrival = just asked if they need any further assistance after arriving. Declining, thanking,
+finishing, or saying no more help is needed means cancel. Asking to go to another place (or a
+bare place name) means escort. Asking for other hotel info or services (not navigation) means other.
+destination = asked which place, accept a bare place.
 moving = already walking. Only classify an explicit stop as cancel, otherwise other.
 Allowed intent values are escort, map, confirm, cancel, unclear, other.
 If unsure return unclear with certain false. An utterance unrelated to navigation is other."""

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { quickTranslateText } from '../services/aiApi';
 import { getStoredToken } from '../services/authApi';
+import { isNoFurtherHelpOrThankYou } from '../utils/robotFeedbackFlow';
 import { foldText } from '../utils/workflowFlow';
 import { ESCORT_SPEECH_DEFAULTS, escortSpeech, escortSpeechDraft } from '../utils/workflowSpeech';
 import { clearCompletedEscort, escortRequestWithDeadline, escortRetryDelay, readEscort, saveEscort, statusDecision } from './escortRecovery';
@@ -161,7 +162,10 @@ export async function interpretEscortTurn(text, { stage, destination, signal }, 
     if (mode) return { ...local, mode };
   }
   if (stage === 'request' && (local.requestsEscort || (local.lookup && !local.lookup.destination))) return local;
-  if (stage === 'arrival' && /^(?:thoi |da )?(?:cam on(?: em| ban)?|du roi|xong roi|no thank you|thanks)$/.test(local.words)) {
+  if (stage === 'arrival' && !local.requestsEscort && !local.locationQuestion && !String(text || '').trim().endsWith('?') && (
+    /^(?:thoi |da )?(?:cam on(?: em| ban)?|du roi|xong roi|no thank you|thanks)$/.test(local.words)
+    || isNoFurtherHelpOrThankYou(text)
+  )) {
     return { ...local, reply: 'cancel' };
   }
   let result;
@@ -369,7 +373,7 @@ export function useRobotEscort(enabled, sessionId, onStatusSpeech, onListen, cac
           if (status === 'ARRIVED') {
             askAgain = Boolean(run.accepts_followup);
             const next = askAgain
-              ? (en ? 'Would you like me to take you anywhere else?' : 'Quý khách muốn em đưa đến đâu nữa không ạ?')
+              ? (en ? 'Is there anything else I can help you with?' : 'Quý khách có cần em hỗ trợ gì thêm không ạ?')
               : goodbye;
             try {
               await statusSpeech.current(`${arrival} ${next}`, en);

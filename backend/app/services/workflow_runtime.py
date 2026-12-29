@@ -637,9 +637,9 @@ class WorkflowRuntime:
         steps = (item.get('lanes') or {}).get('guest') or []
         params = next((step.get('params') or {} for step in steps
                        if step.get('step_id') == communicate_step_id), {})
-        arrival_wait = params.get('escort_arrival_wait_sec', 5)
+        arrival_wait = params.get('escort_arrival_wait_sec', 10)
         if type(arrival_wait) is not int or not 0 <= arrival_wait <= 60:
-            arrival_wait = 5
+            arrival_wait = 10
         escort = {
             'command': {'id': escort_id, 'hold_id': hold_id, 'target': target, 'cancel': False,
                         'arrival_wait_sec': arrival_wait},

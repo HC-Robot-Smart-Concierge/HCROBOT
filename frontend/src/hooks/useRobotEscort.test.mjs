@@ -48,6 +48,18 @@ describe('guest escort conversation', () => {
     expect(next.lookup.destination).toBe('nha ve sinh');
     expect(next.requestsEscort).toBe(true);
   });
+  it.each([
+    'Không còn gì hỗ trợ',
+    'Không cần hỗ trợ gì nữa ạ',
+    'Không có gì nữa đâu, cảm ơn em',
+    'Hết rồi ạ',
+    'No further assistance, thanks',
+    "Nothing else, that's all",
+  ])('immediately finishes arrival wait and returns to route when guest says "%s"', async (text) => {
+    const classify = vi.fn();
+    expect((await interpretEscortTurn(text, { stage: 'arrival' }, classify)).reply).toBe('cancel');
+    expect(classify).not.toHaveBeenCalled();
+  });
   it('preserves natural requests and safe clarification when AI is unavailable', async () => {
     const offline = async () => { throw new Error('offline'); };
     const turn = await interpretEscortTurn('Bây giờ tôi muốn ghé qua sofa', { stage: 'request' }, offline);

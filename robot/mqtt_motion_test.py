@@ -1,4 +1,4 @@
-﻿"""Offline tests for MQTT control. No broker or physical motor required."""
+"""Offline tests for MQTT control. No broker or physical motor required."""
 import json
 import threading
 import time
@@ -1582,6 +1582,7 @@ def test_weak_link_limits_pwm_and_can_only_restore_speed_after_stop(monkeypatch)
 def test_weak_link_rtt_samples_and_disconnect_barrier(monkeypatch):
     import mqtt_bridge as module
     now = 1000.
+    monkeypatch.delenv("HCROBOT_MQTT_WEAK_PWM", raising=False)
     monkeypatch.setattr(module, "time", SimpleNamespace(time=lambda: now, monotonic=lambda: now))
     pi = PiMQTTBridge(safety=Mock(motion="stop", speed=60))
     for i in range(2):
@@ -1589,10 +1590,10 @@ def test_weak_link_rtt_samples_and_disconnect_barrier(monkeypatch):
         body = dict(build_motion_payload("forward", speed=60, ts=now), ack_rtt_ms=460)
         assert pi._receive_motion(body, False)[0]
         assert pi._link.weak == (i == 1)
-    pi.safety.set_speed.assert_called_once_with(35)
+    pi.safety.set_speed.assert_called_once_with(40)
     pi._connected = True
     pi._on_disconnect(None, None, 1)
-    info = pi._link.snapshot(now, 35)
+    info = pi._link.snapshot(now, 40)
     assert info["disconnects"] == 1 and info["last_event"]["reason"] == "disconnect"
     assert not pi._receive_motion(build_motion_payload("forward", ts=now+.1), False)[0]
     assert pi._receive_motion(build_motion_payload("stop", ts=now-10), False)[0]

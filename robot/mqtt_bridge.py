@@ -129,7 +129,7 @@ class PiMQTTBridge(MotionPublisher):
         self._max_motion_age = min(max_age if 0 < max_age <= 1.0 else 0.50, self._watchdog.timeout)
         self._remote_resume_after = 0.0
         self._link = MotionLink()
-        self._weak_pwm = max(20, min(100, _motion_setting("HCROBOT_MQTT_WEAK_PWM", 35)))
+        self._weak_pwm = max(20, min(100, _motion_setting("HCROBOT_MQTT_WEAK_PWM", 40)))
         self._limited_until_stop = False
         self._motion_lock = threading.RLock()
         self.pi_nav = os.getenv("HCROBOT_PI_NAV") == "1"

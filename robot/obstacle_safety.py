@@ -104,6 +104,7 @@ class ObstacleSafetyController:
         self._sensor_states = {name: _SensorState() for name in SENSOR_NAMES}
         self._last_snapshot_key = None
         self._blocked_motions = set()
+        self._block_reasons = {}
         self._clear_streak = {
             motion: 0
             for motion in (
@@ -172,29 +173,31 @@ class ObstacleSafetyController:
             logger.debug("LiDAR clearances unavailable: %s", exc)
             return None
 
-    def _turn_blocked_by_lidar(self, motion, lidar):
+    def _turn_blocked_by_lidar(self, motion, lidar, margin_cm=0.0):
         if motion not in ("left", "right") or lidar is None:
             return None
         gap = lidar.get("turn")
-        if gap is not None and gap <= self.lidar_turn_clearance_cm:
+        if gap is not None and gap <= self.lidar_turn_clearance_cm + margin_cm:
             return gap
         return None
 
     def _packet_is_clear_for_resume(self, snapshot, motion, lidar=None):
         """Resume chỉ dùng số đo hiện tại, tuyệt đối không dùng giá trị giữ tạm."""
-        if self._turn_blocked_by_lidar(motion, lidar) is not None:
+        is_in_place_turn = motion in ("left", "right")
+        if self._turn_blocked_by_lidar(motion, lidar, margin_cm=self.resume_margin_cm) is not None:
             return False
         for sensor_name, stop_threshold in self._requirements(motion):
             if sensor_name in self.ignored_sensors:
                 continue
             limit = stop_threshold + self.resume_margin_cm
-            lidar_gap = lidar.get(sensor_name) if lidar is not None else None
-            if lidar_gap is not None and lidar_gap <= limit:
-                return False
+            if not is_in_place_turn:
+                lidar_gap = lidar.get(sensor_name) if lidar is not None else None
+                if lidar_gap is not None and lidar_gap <= limit:
+                    return False
             distance = snapshot.distance(sensor_name)
             if distance is None:
                 if lidar is not None:
-                    continue  # sonar null: LiDAR above already judged this side
+                    continue  # sonar null: LiDAR above already judged this side / turn circle
                 return False
             if distance <= limit:
                 return False
@@ -279,19 +282,24 @@ class ObstacleSafetyController:
                                   sensor=primary_sensor, threshold_cm=primary_threshold)
         if not reqs:
             self._blocked_motions.discard(motion)
+            self._block_reasons.pop(motion, None)
             return SafetyDecision(True, f"toàn bộ cảm biến cho {motion} đã được bỏ qua (cho phép)")
 
         if motion in self._blocked_motions:
             streak = self._clear_streak[motion]
             if streak < self.resume_valid_packets:
-                return SafetyDecision(
-                    False,
+                cause = self._block_reasons.get(motion)
+                latch_msg = (
                     "khóa an toàn: cần {needed} packet liên tiếp cao hơn ngưỡng "
                     "+ {margin:.1f}cm (hiện có {current})".format(
                         needed=self.resume_valid_packets,
                         margin=self.resume_margin_cm,
                         current=streak,
-                    ),
+                    )
+                )
+                return SafetyDecision(
+                    False,
+                    f"{cause} ({latch_msg})" if cause else latch_msg,
                     sensor=primary_sensor,
                     threshold_cm=primary_threshold + self.resume_margin_cm,
                 )
@@ -308,6 +316,7 @@ class ObstacleSafetyController:
                 threshold_cm=self.lidar_turn_clearance_cm,
             )
 
+        is_in_place_turn = motion in ("left", "right")
         readings = []
         for sensor_name, threshold in self._requirements(motion):
             distance, held, error = self._distance_for_safety(
@@ -322,9 +331,14 @@ class ObstacleSafetyController:
                         sensor=sensor_name,
                         threshold_cm=threshold,
                     )
+                if is_in_place_turn:
+                    turn_clear = lidar.get("turn")
+                    label = f"vòng xoay trống {turn_clear:.1f}cm" if turn_clear is not None else "trống"
+                    readings.append(f"{sensor_name}={label} (LiDAR, sonar null)")
+                    continue
                 # Sonar unusable on this side but the LiDAR is live: let it decide.
                 distance, held, source = lidar.get(sensor_name), False, "LiDAR (sonar null)"
-            elif lidar is not None and sensor_name not in self.ignored_sensors:
+            elif not is_in_place_turn and lidar is not None and sensor_name not in self.ignored_sensors:
                 lidar_gap = lidar.get(sensor_name)
                 if lidar_gap is not None and (distance is None or lidar_gap < distance):
                     distance, held, source = lidar_gap, False, "LiDAR"
@@ -361,11 +375,13 @@ class ObstacleSafetyController:
             self._blocked_motions.add(motion)
             if not was_blocked:
                 self._clear_streak[motion] = 0
+                self._block_reasons[motion] = decision.reason
             self._note_block(motion, decision.reason)
             logger.warning("SAFETY BLOCK %s: %s", motion.upper(), decision.reason)
             return False
 
         self._blocked_motions.discard(motion)
+        self._block_reasons.pop(motion, None)
         if same_motion:
             # Recheck sensors on repeated commands, but do not toggle motor pins.
             return True
@@ -405,10 +421,12 @@ class ObstacleSafetyController:
             self._blocked_motions.add(motion)
             if not was_blocked:
                 self._clear_streak[motion] = 0
+                self._block_reasons[motion] = decision.reason
             self._note_block(motion, decision.reason)
             logger.warning("SAFETY BLOCK DRIVE %s: %s", motion.upper(), decision.reason)
             return False
         self._blocked_motions.discard(motion)
+        self._block_reasons.pop(motion, None)
         if motion != self.motion:
             logger.info("SAFETY ALLOW DRIVE %s: %s", motion.upper(), decision.reason)
 
@@ -431,6 +449,7 @@ class ObstacleSafetyController:
         self.motion = "stop"
         self._blocked_motions.add(stopped_motion)
         self._clear_streak[stopped_motion] = 0
+        self._block_reasons[stopped_motion] = decision.reason
         self._note_block(stopped_motion, decision.reason)
         logger.error("SAFETY STOP %s: %s", stopped_motion.upper(), decision.reason)
         return False

@@ -4,12 +4,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LanguageProvider } from '../../../../../context/LanguageContext';
 import { WorkflowScheduleSettings } from '../WorkflowExecutionSettings';
 import { PhysicalMapRoutePlanner } from '../../PhysicalMapRoutePlanner';
-import PhysicalMapPopup from '../../PhysicalMapPopup';
+import PhysicalMapPopup, { clampPopupOffset } from '../../PhysicalMapPopup';
 import { showMapPanel } from '../../physicalMapPanel';
 import { PhysicalWorkflowPicker } from '../../PhysicalWorkflowPicker';
 import { PhysicalMapWorkflowRunControls } from '../../PhysicalMapWorkflowRunControls';
 import { PhysicalMapBatterySimulator } from '../../PhysicalMapBatterySimulator';
-import { PhysicalWorkflowActivity, workflowPause } from '../../PhysicalWorkflowActivity';
+import {
+  PhysicalWorkflowActivity,
+  PhysicalWorkflowActivityBadge,
+  workflowPause,
+} from '../../PhysicalWorkflowActivity';
 import { currentWorkflowRunLog } from '../../../../../utils/workflowRunLog';
 import { scheduleListError } from '../../../../../utils/workflowExecution';
 import HardwareFaultAlertModal, { HardwareFaultBadge } from '../../../../../components/admin/HardwareFaultAlertModal';
@@ -51,6 +55,70 @@ describe('Physical route pause and run log', () => {
       <PhysicalWorkflowActivity run={run} vi speedAt={Date.now()}>Đang dẫn khách</PhysicalWorkflowActivity>,
     );
     for (const label of ['Dừng workflow', 'Nhật ký', 'Điểm 3/100', 'Đang dẫn khách']) expect(html).toContain(label);
+  });
+
+  it('floats active workflow status as a left-anchored popup without shrinking map layout', () => {
+    const run = {
+      run_id: 'run-1',
+      workflow_name: 'Dẫn đường',
+      route: { name: 'Đổi tên thử', point_index: 0, points: Array(120).fill({}) },
+    };
+    const renderPopup = (open) => renderToStaticMarkup(
+      <PhysicalMapPopup
+        open={open}
+        anchor="left"
+        autoFocus={false}
+        title="Trạng thái workflow"
+        subtitle="MAP_MAIN · RC-001"
+        className="pm-activity-popup"
+        closeOnOutsideClick={false}
+        onClose={() => {}}
+      >
+        <PhysicalWorkflowActivity run={run} vi speedAt={Date.now()} />
+      </PhysicalMapPopup>,
+    );
+    const openHtml = renderPopup(true);
+    expect(openHtml).toMatch(/<section[^>]*role="dialog"[^>]*class="[^"]*\babsolute\b[^"]*\bleft-3\b/);
+    expect(openHtml).not.toContain('right-14');
+    expect(openHtml).toContain('Trạng thái workflow');
+    expect(openHtml).toContain('Tuyến Đổi tên thử · Điểm 1/120');
+    expect(openHtml).toContain('Dừng workflow');
+    const hiddenHtml = renderPopup(false);
+    expect(hiddenHtml).toMatch(/^<section[^>]*hidden=""/);
+  });
+
+  it('renders a floating reopen badge when the workflow popup is dismissed and clamps left popup drag away from right rail', () => {
+    const run = {
+      run_id: 'run-1',
+      workflow_name: 'Dẫn đường',
+      route: { point_index: 0, points: Array(120).fill({}) },
+    };
+    const now = Date.now();
+    const normalBadge = renderToStaticMarkup(
+      <PhysicalWorkflowActivityBadge run={run} vi speedAt={now} onOpenPopup={() => {}} />,
+    );
+    expect(normalBadge).toContain('aria-label="Mở popup trạng thái workflow"');
+    expect(normalBadge).toContain('absolute top-3 left-3');
+    expect(normalBadge).toContain('Dẫn đường');
+    expect(normalBadge).toContain('Đang chạy · Điểm 1/120');
+
+    const warningBadge = renderToStaticMarkup(
+      <PhysicalWorkflowActivityBadge
+        run={run}
+        vi
+        speedAt={now}
+        stillSince={now - 4000}
+        block={{ code: 'WHEEL_STALL', message: 'Bánh xe quay không nổi', at: now - 500 }}
+        onOpenPopup={() => {}}
+      />,
+    );
+    expect(warningBadge).toContain('border-amber-300');
+    expect(warningBadge).toContain('Đứng yên');
+
+    const baseRect = { left: 12, top: 68, right: 380, bottom: 268 };
+    const hostRect = { left: 0, top: 0, right: 1000, bottom: 700 };
+    expect(clampPopupOffset(-50, 0, baseRect, hostRect, 56)).toEqual({ x: 0, y: 0 });
+    expect(clampPopupOffset(900, 0, baseRect, hostRect, 56)).toEqual({ x: 564, y: 0 });
   });
 });
 

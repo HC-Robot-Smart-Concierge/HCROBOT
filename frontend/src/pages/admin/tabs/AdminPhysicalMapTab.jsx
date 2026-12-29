@@ -101,7 +101,7 @@ import {
 } from 'lucide-react';
 import { PANEL_SECTIONS, panelSectionLabel, fitCanvasSize, loadPanelState, savePanelState, showMapPanel } from './physicalMapPanel';
 import { PhysicalMapToolbar } from './PhysicalMapToolbar';
-import { PhysicalWorkflowActivity } from './PhysicalWorkflowActivity';
+import { PhysicalWorkflowActivity, PhysicalWorkflowActivityBadge } from './PhysicalWorkflowActivity';
 import { drawMapRobot, focusRobotView, robotMapStatus } from './physicalMapRobot';
 import PhysicalMapPopup from './PhysicalMapPopup';
 import PhysicalMapAppearanceControls from './PhysicalMapAppearanceControls';
@@ -304,6 +304,21 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     } },
   } : currentRunStatus;
   const [stoppingRunId, setStoppingRunId] = useState(null);
+  const [dismissedWorkflowRunKey, setDismissedWorkflowRunKey] = useState(null);
+  const [workflowActivityManualFocus, setWorkflowActivityManualFocus] = useState(false);
+  const workflowActivityTriggerRef = useRef(null);
+  const workflowObservedRef = useRef({ key: null, at: 0 });
+  const activeWorkflowRunKey = runningRobot ? (runId || runningRobot.workflow_id || 'active') : null;
+  if (workflowObservedRef.current.key !== activeWorkflowRunKey) {
+    workflowObservedRef.current = { key: activeWorkflowRunKey, at: activeWorkflowRunKey ? Date.now() : 0 };
+  }
+  const isWorkflowActivityOpen = Boolean(runningRobot && dismissedWorkflowRunKey !== activeWorkflowRunKey);
+  useEffect(() => {
+    if (!activeWorkflowRunKey) {
+      setDismissedWorkflowRunKey(null);
+      setWorkflowActivityManualFocus(false);
+    }
+  }, [activeWorkflowRunKey]);
   const canvasRef = useRef(null);
   const rosClientRef = useRef(null);
   const pi5WsRef = useRef(null);
@@ -592,7 +607,9 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     } else openPanelSection(key);
   };
   useEffect(() => {
-    const last = popupZOrder[popupZOrder.length - 1] || openSections[openSections.length - 1] || lastSectionRef.current;
+    const last = [...popupZOrder].reverse().find((item) => item !== 'ACTIVITY')
+      || openSections[openSections.length - 1]
+      || lastSectionRef.current;
     savePanelState({ open: openSections.length > 0, section: last });
   }, [openSections, popupZOrder]);
 
@@ -3860,6 +3877,51 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
               refresh={hardwareMonitor.refreshNow} />
           </PhysicalMapPopup>
         )}
+        {runningRobot && (
+          <PhysicalMapPopup
+            key={activeWorkflowRunKey}
+            title={vi ? 'Trạng thái workflow' : 'Workflow status'}
+            subtitle={[mapConfig.name || mapConfig.mapId, selectedRobotId].filter(Boolean).join(' · ')}
+            className="pm-activity-popup"
+            anchor="left"
+            autoFocus={workflowActivityManualFocus}
+            open={isWorkflowActivityOpen}
+            zIndex={40 + Math.max(popupZOrder.indexOf('ACTIVITY'), popupZOrder.length)}
+            openerRef={workflowActivityTriggerRef}
+            closeOnOutsideClick={false}
+            onFocus={() => focusPopup('ACTIVITY')}
+            onClose={() => {
+              setWorkflowActivityManualFocus(false);
+              setDismissedWorkflowRunKey(activeWorkflowRunKey);
+            }}
+          >
+            <PhysicalWorkflowActivity
+              run={runningRobot}
+              vi={vi}
+              mapId={mapConfig.mapId}
+              stopping={stoppingRunId === runId}
+              onStop={handleStopWorkflowRun}
+              onOpen={() => openPanelSection('ROUTES')}
+              speedAt={speedAtRef.current}
+              stillSince={stationarySinceRef.current}
+              observedAt={workflowObservedRef.current.at}
+              block={healthState?.drive_block || healthState?.encoder_fault ? driveBlock : null}
+            >
+              {activeEscort && (
+                <p className="mt-0.5 font-semibold text-blue-800">
+                  {activeEscort.status === 'RETURNING'
+                    ? (vi ? 'Đang quay lại tuyến' : 'Returning to patrol')
+                    : activeEscort.status === 'CANCELLING'
+                      ? (vi ? 'Đang dừng dẫn khách' : 'Stopping guest guidance')
+                      : (vi ? 'Đang dẫn khách' : 'Guiding a guest')}
+                  {activeEscort.map_id !== mapConfig.mapId && ` · ${activeEscort.map_id}`}
+                  {activeEscort.map_id === mapConfig.mapId && activeEscort.status !== 'CANCELLING'
+                    && !escortOnMap?.path?.length && (vi ? ' · Đang tìm đường đi' : ' · Waiting for the Nav2 path')}
+                </p>
+              )}
+            </PhysicalWorkflowActivity>
+          </PhysicalMapPopup>
+        )}
         {(workflowOpen || routeDraft || routeBinding?.workflowId) && (
           <PhysicalMapPopup
             title={getPopupTitle('ROUTES')}
@@ -3867,7 +3929,9 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
             className="pm-workflow-popup"
             contentRef={workflowContentRef}
             open={workflowOpen}
+            zIndex={40 + Math.max(0, popupZOrder.indexOf('ROUTES'))}
             closeOnOutsideClick={false}
+            onFocus={() => focusPopup('ROUTES')}
             onClose={() => closePopup('ROUTES')}
           >
             <PhysicalMapRoutePlanner active={workflowOpen}
@@ -3923,28 +3987,6 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
             navigating={isNavigating} onStop={handleStop}
             canUndo={canUndoMapEdit} undoCount={mapUndoStack.length} onUndo={handleUndoMapEdit}
           />
-          {runningRobot && (
-            <PhysicalWorkflowActivity
-              key={runId} run={runningRobot} vi={vi} mapId={mapConfig.mapId}
-              stopping={stoppingRunId === runId} onStop={handleStopWorkflowRun}
-              onOpen={() => openPanelSection('ROUTES')}
-              speedAt={speedAtRef.current} stillSince={stationarySinceRef.current}
-              block={healthState?.drive_block || healthState?.encoder_fault ? driveBlock : null}
-            >
-              {activeEscort && (
-                <p className="mt-0.5 font-semibold text-blue-800">
-                  {activeEscort.status === 'RETURNING'
-                    ? (vi ? 'Đang quay lại tuyến' : 'Returning to patrol')
-                    : activeEscort.status === 'CANCELLING'
-                      ? (vi ? 'Đang dừng dẫn khách' : 'Stopping guest guidance')
-                      : (vi ? 'Đang dẫn khách' : 'Guiding a guest')}
-                  {activeEscort.map_id !== mapConfig.mapId && ` · ${activeEscort.map_id}`}
-                  {activeEscort.map_id === mapConfig.mapId && activeEscort.status !== 'CANCELLING'
-                    && !escortOnMap?.path?.length && (vi ? ' · Đang tìm đường đi' : ' · Waiting for the Nav2 path')}
-                </p>
-              )}
-            </PhysicalWorkflowActivity>
-          )}
 
           {(speedStatus.active || speedStatus.zone || speedStatus.warning) && (
             <div role="status" className="mb-2 w-full rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-950">
@@ -4014,6 +4056,22 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
                 }`}
             />
             <WifiCellReadout vi={vi} survey={heatmap.data} cell={hoveredWifi} />
+            {runningRobot && !isWorkflowActivityOpen && (
+              <PhysicalWorkflowActivityBadge
+                ref={workflowActivityTriggerRef}
+                run={runningRobot}
+                vi={vi}
+                stopping={stoppingRunId === runId}
+                speedAt={speedAtRef.current}
+                stillSince={stationarySinceRef.current}
+                observedAt={workflowObservedRef.current.at}
+                block={healthState?.drive_block || healthState?.encoder_fault ? driveBlock : null}
+                onOpenPopup={() => {
+                  setWorkflowActivityManualFocus(true);
+                  setDismissedWorkflowRunKey(null);
+                }}
+              />
+            )}
             {/* Zoom map: lan chuot = zoom quanh con tro; keo vung trong / chuot phai = di chuyen map */}
             <div
               role="group"

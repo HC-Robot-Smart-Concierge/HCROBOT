@@ -6,12 +6,13 @@ const EXPANDED_WIDTH = 500;
 const MIN_WIDTH = 280;
 const MIN_HEIGHT = 180;
 const EDGE_MARGIN = 12;
+const RIGHT_RAIL_MARGIN = 56;
 
 /** Clamp drag translation so the popup header stays reachable inside its host container. */
-export function clampPopupOffset(dx, dy, baseRect, hostRect) {
+export function clampPopupOffset(dx, dy, baseRect, hostRect, rightMargin = EDGE_MARGIN) {
   if (!baseRect || !hostRect) return { x: dx, y: dy };
   const minDx = hostRect.left + EDGE_MARGIN - baseRect.left;
-  const maxDx = hostRect.right - EDGE_MARGIN - baseRect.right;
+  const maxDx = hostRect.right - rightMargin - baseRect.right;
   const minDy = hostRect.top + EDGE_MARGIN - baseRect.top;
   const maxDy = hostRect.bottom - EDGE_MARGIN - baseRect.bottom;
   return {
@@ -30,11 +31,33 @@ export function clampPopupSize(width, height, hostRect) {
   };
 }
 
+function computeNextSize(active, dx, dy) {
+  const { mode, originSize, hostRect } = active;
+  if (mode === 'resize-bl') {
+    return clampPopupSize(originSize.width - dx, originSize.height + dy, hostRect);
+  }
+  if (mode === 'resize-br') {
+    return clampPopupSize(originSize.width + dx, originSize.height + dy, hostRect);
+  }
+  if (mode === 'resize-b') {
+    return { width: null, height: clampPopupSize(originSize.width, originSize.height + dy, hostRect).height };
+  }
+  if (mode === 'resize-l') {
+    return { width: clampPopupSize(originSize.width - dx, null, hostRect).width, height: undefined };
+  }
+  if (mode === 'resize-r') {
+    return { width: clampPopupSize(originSize.width + dx, null, hostRect).width, height: undefined };
+  }
+  return null;
+}
+
 // A non-modal popup keeps the map available for placing points and drawing zones.
 export default function PhysicalMapPopup({
   title,
   subtitle,
   open = true,
+  anchor = 'right',
+  autoFocus = true,
   className = 'hc-cream-popup',
   contentRef,
   openerRef,
@@ -51,13 +74,16 @@ export default function PhysicalMapPopup({
   const [offset, setOffset] = useState(initialOffset);
   const [size, setSize] = useState({ width: DEFAULT_WIDTH, height: null });
   const [isMaximized, setIsMaximized] = useState(false);
+  const isLeftAnchor = anchor === 'left';
+  const rightBoundMargin = isLeftAnchor ? RIGHT_RAIL_MARGIN : EDGE_MARGIN;
 
   useEffect(() => {
     if (!open) return;
-    // Focus the popup on open so live map updates leave its inputs focused.
     triggerRef.current = openerRef?.current || document.activeElement;
-    popupRef.current?.focus({ preventScroll: true });
-  }, [open, openerRef]);
+    if (autoFocus) {
+      popupRef.current?.focus({ preventScroll: true });
+    }
+  }, [open, openerRef, autoFocus]);
 
   // A dragged popup may grow when a workflow is selected or the editor is expanded.
   useEffect(() => {
@@ -70,14 +96,14 @@ export default function PhysicalMapPopup({
       const base = { left, top, right: left + popup.offsetWidth, bottom: top + popup.offsetHeight };
       const bounds = { left: 0, top: 0, right: host.clientWidth, bottom: host.clientHeight };
       setOffset((current) => {
-        const next = clampPopupOffset(current.x, current.y, base, bounds);
+        const next = clampPopupOffset(current.x, current.y, base, bounds, rightBoundMargin);
         return next.x === current.x && next.y === current.y ? current : next;
       });
     });
     observer.observe(host);
     observer.observe(popup);
     return () => observer.disconnect();
-  }, [open]);
+  }, [open, rightBoundMargin]);
 
   useEffect(() => {
     if (!open) return;
@@ -110,19 +136,17 @@ export default function PhysicalMapPopup({
       const dx = event.clientX - active.startX;
       const dy = event.clientY - active.startY;
       if (active.mode === 'drag') {
-        // The right edge at rest already lines up with the tool rail.
-        setOffset(clampPopupOffset(Math.min(0, active.originOffset.x + dx), active.originOffset.y + dy, active.baseRect, active.hostRect));
-      } else if (active.mode === 'resize-bl') {
-        setSize(clampPopupSize(active.originSize.width - dx, active.originSize.height + dy, active.hostRect));
-      } else if (active.mode === 'resize-b') {
+        const rawDx = isLeftAnchor
+          ? Math.max(0, active.originOffset.x + dx)
+          : Math.min(0, active.originOffset.x + dx);
+        setOffset(clampPopupOffset(rawDx, active.originOffset.y + dy, active.baseRect, active.hostRect, rightBoundMargin));
+        return;
+      }
+      const nextSize = computeNextSize(active, dx, dy);
+      if (nextSize) {
         setSize((prev) => ({
-          ...prev,
-          height: clampPopupSize(prev.width, active.originSize.height + dy, active.hostRect).height,
-        }));
-      } else if (active.mode === 'resize-l') {
-        setSize((prev) => ({
-          ...prev,
-          width: clampPopupSize(active.originSize.width - dx, prev.height, active.hostRect).width,
+          width: nextSize.width ?? prev.width,
+          height: nextSize.height === undefined ? prev.height : nextSize.height,
         }));
       }
     };
@@ -138,7 +162,7 @@ export default function PhysicalMapPopup({
       window.removeEventListener('pointerup', stopInteraction);
       window.removeEventListener('pointercancel', stopInteraction);
     };
-  }, [open]);
+  }, [open, isLeftAnchor, rightBoundMargin]);
 
   const startDrag = (event) => {
     if (event.button !== 0 || event.target.closest('button')) return;
@@ -186,6 +210,8 @@ export default function PhysicalMapPopup({
     transform: `translate3d(${offset.x}px, ${offset.y}px, 0)`,
   };
 
+  const anchorPositionClass = isLeftAnchor ? 'left-3' : 'right-14';
+
   return (
     <section
       ref={popupRef}
@@ -196,7 +222,7 @@ export default function PhysicalMapPopup({
       tabIndex={-1}
       onPointerDownCapture={() => onFocus?.()}
       style={style}
-      className={`pm-popup ${className} absolute top-3 right-14 flex max-h-[calc(100%-1.5rem)] flex-col overflow-hidden rounded-2xl border border-[#D3BF9C] bg-[#FAF6EB]/95 text-[#252823] shadow-2xl backdrop-blur-xl outline-none`}
+      className={`pm-popup ${className} absolute top-3 ${anchorPositionClass} flex max-h-[calc(100%-1.5rem)] flex-col overflow-hidden rounded-2xl border border-[#D3BF9C] bg-[#FAF6EB]/95 text-[#252823] shadow-2xl backdrop-blur-xl outline-none`}
     >
       <div
         onPointerDown={startDrag}
@@ -238,9 +264,9 @@ export default function PhysicalMapPopup({
       {!isMaximized && (
         <>
           <div
-            onPointerDown={startResize('resize-l')}
+            onPointerDown={startResize(isLeftAnchor ? 'resize-r' : 'resize-l')}
             aria-hidden="true"
-            className="absolute inset-y-3 left-0 w-1.5 cursor-ew-resize"
+            className={`absolute inset-y-3 ${isLeftAnchor ? 'right-0' : 'left-0'} w-1.5 cursor-ew-resize`}
           />
           <div
             onPointerDown={startResize('resize-b')}
@@ -248,10 +274,10 @@ export default function PhysicalMapPopup({
             className="absolute inset-x-3 bottom-0 h-1.5 cursor-ns-resize"
           />
           <div
-            onPointerDown={startResize('resize-bl')}
+            onPointerDown={startResize(isLeftAnchor ? 'resize-br' : 'resize-bl')}
             title="Kéo để thay đổi kích thước"
             aria-hidden="true"
-            className="absolute bottom-0 left-0 h-3.5 w-3.5 cursor-nesw-resize"
+            className={`absolute bottom-0 ${isLeftAnchor ? 'right-0 cursor-nwse-resize' : 'left-0 cursor-nesw-resize'} h-3.5 w-3.5`}
           />
         </>
       )}

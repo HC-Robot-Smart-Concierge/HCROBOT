@@ -25,6 +25,10 @@ if { [ "$MODE" = "mapping" ] || [ "$MODE" = "MAPPING" ]; } \
     MAPPING_RUNNING=true
 fi
 
+# Serialize rapid launch requests so concurrent cleanups never collide.
+exec 9>/tmp/hcrobot-wsl-launch.lock
+flock -w 25 9 || { echo "ERROR: Mot phien khoi dong ROS 2 khac dang chay qua lau." >&2; exit 1; }
+
 port_open() {
     timeout 1 bash -c "echo >/dev/tcp/127.0.0.1/$1" 2>/dev/null
 }
@@ -61,7 +65,12 @@ fi
 
 echo "Dang cho Rosbridge :$ROSBRIDGE_PORT va Foxglove :$FOXGLOVE_PORT..."
 for _attempt in $(seq 1 45); do
-    if port_open "$ROSBRIDGE_PORT" && port_open "$FOXGLOVE_PORT"; then
+    if [ -n "$LAUNCH_PID" ] && ! kill -0 "$LAUNCH_PID" 2>/dev/null; then
+        echo "ERROR: Tien trinh ROS 2 da thoat som khi khoi dong." >&2
+        exit 1
+    fi
+    if { [ -z "$READY_TOKEN" ] || [ "$(cat /tmp/hcrobot-runtime-ready 2>/dev/null)" = "$READY_TOKEN" ]; } \
+      && port_open "$ROSBRIDGE_PORT" && port_open "$FOXGLOVE_PORT"; then
         echo "READY: rosbridge=ws://127.0.0.1:$ROSBRIDGE_PORT foxglove=ws://127.0.0.1:$FOXGLOVE_PORT"
         flock -u 9 2>/dev/null || true
         exec 9>&-

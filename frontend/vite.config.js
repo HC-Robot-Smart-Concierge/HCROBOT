@@ -106,82 +106,90 @@ const preventEconnresetPlugin = () => ({
   },
 });
 
-export default defineConfig(({ mode }) => ({
-  customLogger,
-  define: {
-    __DETECTED_TAILSCALE_IP__: JSON.stringify(detectedIps.tailscaleIp),
-    __DETECTED_LAN_IP__: JSON.stringify(detectedIps.lanIp),
-    ...bridgePortDefines(mode),
-  },
-  plugins: [react(), basicSsl(), preventEconnresetPlugin()],
-  resolve: {
-    alias: {
-      '@': path.resolve(__dirname, './src'),
+const IGNORED_PROXY_ERRORS = new Set(['ECONNRESET', 'ECONNABORTED', 'EPIPE', 'ECONNREFUSED']);
+
+function attachWsErrorGuards(proxy) {
+  proxy.on('error', (err) => {
+    if (IGNORED_PROXY_ERRORS.has(err.code)) return;
+    console.warn('[vite proxy error]:', err.message);
+  });
+  proxy.on('open', (proxySocket) => {
+    proxySocket.on('error', (err) => {
+      if (IGNORED_PROXY_ERRORS.has(err.code)) return;
+      console.warn('[vite proxy target socket error]:', err.message);
+    });
+  });
+  proxy.on('proxyReqWs', (_proxyReq, _req, clientSocket) => {
+    clientSocket.on('error', (err) => {
+      if (IGNORED_PROXY_ERRORS.has(err.code)) return;
+      console.warn('[vite proxy client socket error]:', err.message);
+    });
+  });
+}
+
+export default defineConfig(({ mode }) => {
+  const bridgePorts = bridgePortDefines(mode);
+  return {
+    customLogger,
+    define: {
+      __DETECTED_TAILSCALE_IP__: JSON.stringify(detectedIps.tailscaleIp),
+      __DETECTED_LAN_IP__: JSON.stringify(detectedIps.lanIp),
+      ...bridgePorts,
     },
-  },
-  server: {
-    port: 3000,
-    host: '0.0.0.0',
-    allowedHosts: true,
-    strictPort: true,
-    proxy: {
-      '/api': {
-        target: 'http://127.0.0.1:8000',
-        changeOrigin: true,
-        ws: true,
-        configure: (proxy) => {
-          proxy.on('error', (err) => {
-            if (['ECONNRESET', 'ECONNABORTED', 'EPIPE', 'ECONNREFUSED'].includes(err.code)) {
-              return;
-            }
-            console.warn('[vite proxy error]:', err.message);
-          });
-          proxy.on('open', (proxySocket) => {
-            proxySocket.on('error', (err) => {
-              if (['ECONNRESET', 'ECONNABORTED', 'EPIPE', 'ECONNREFUSED'].includes(err.code)) {
-                return;
-              }
-              console.warn('[vite proxy target socket error]:', err.message);
-            });
-          });
-          proxy.on('proxyReqWs', (_proxyReq, _req, clientSocket) => {
-            clientSocket.on('error', (err) => {
-              if (['ECONNRESET', 'ECONNABORTED', 'EPIPE', 'ECONNREFUSED'].includes(err.code)) {
-                return;
-              }
-              console.warn('[vite proxy client socket error]:', err.message);
-            });
-          });
+    plugins: [react(), basicSsl(), preventEconnresetPlugin()],
+    resolve: {
+      alias: {
+        '@': path.resolve(__dirname, './src'),
+      },
+    },
+    server: {
+      port: 3000,
+      host: '0.0.0.0',
+      allowedHosts: true,
+      strictPort: true,
+      proxy: {
+        '/api': {
+          target: 'http://127.0.0.1:8000',
+          changeOrigin: true,
+          ws: true,
+          configure: attachWsErrorGuards,
+        },
+        '/rosbridge': {
+          target: `ws://127.0.0.1:${bridgePorts.__HCROBOT_ROSBRIDGE_PORT__}`,
+          changeOrigin: true,
+          ws: true,
+          rewrite: (reqPath) => reqPath.replace(/^\/rosbridge/, '') || '/',
+          configure: attachWsErrorGuards,
+        },
+        '/static': {
+          target: 'http://127.0.0.1:8000',
+          changeOrigin: true,
         },
       },
-      '/static': {
-        target: 'http://127.0.0.1:8000',
-        changeOrigin: true,
-      },
     },
-  },
 
     test: {
-    globals: true,
-    environment: 'node',
-  },
-  build: {
-    rollupOptions: {
-      output: {
-        manualChunks(id) {
-          if (id.includes('node_modules')) {
-            if (id.includes('@tensorflow') || id.includes('@mediapipe')) {
-              return 'vendor-vision';
+      globals: true,
+      environment: 'node',
+    },
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (id.includes('node_modules')) {
+              if (id.includes('@tensorflow') || id.includes('@mediapipe')) {
+                return 'vendor-vision';
+              }
+              if (id.includes('lucide-react')) {
+                return 'vendor-icons';
+              }
+              return 'vendor-core';
             }
-            if (id.includes('lucide-react')) {
-              return 'vendor-icons';
-            }
-            return 'vendor-core';
-          }
+          },
         },
       },
+      chunkSizeWarningLimit: 1200,
     },
-    chunkSizeWarningLimit: 1200,
-  },
-}));
+  };
+});
 

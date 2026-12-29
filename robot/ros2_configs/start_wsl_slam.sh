@@ -129,9 +129,20 @@ pkill -f "[z]one_filters_launch.py" 2>/dev/null || true
 pkill -f "costmap_filter_info_server" 2>/dev/null || true
 pkill -f "lifecycle_manager_costmap_filters" 2>/dev/null || true
 pkill -f "_ros2_daemon" 2>/dev/null || true
-fuser -k "${ROSBRIDGE_PORT}/tcp" 2>/dev/null || true
-fuser -k "${FOXGLOVE_PORT}/tcp" 2>/dev/null || true
-sleep 1
+sleep 0.8
+killall -9 rosbridge_websocket foxglove_bridge async_slam_toolbox_node robot_state_publisher \
+  map_server amcl controller_server planner_server behavior_server bt_navigator \
+  waypoint_follower lifecycle_manager component_container_isolated 2>/dev/null || true
+pkill -9 -f '[f]rontier_explorer.py|[l]ocalization_manager.py|[n]avigation_launch.py|[z]one_filters_launch.py|[l]idar_ws_to_ros2.py|[c]ostmap_filter_info_server|[l]ifecycle_manager_costmap_filters|/[r]os2 launch (rosbridge_server|foxglove_bridge)|/[r]osapi/rosapi_node|/[r]osbridge_websocket|_ros2_daemon' 2>/dev/null || true
+fuser -k -9 "${ROSBRIDGE_PORT}/tcp" "${FOXGLOVE_PORT}/tcp" 2>/dev/null || true
+rm -f /dev/shm/fastrtps_* /dev/shm/sem.fastrtps_* 2>/dev/null || true
+for _wait_port in $(seq 1 30); do
+    timeout 1 bash -c "echo >/dev/tcp/127.0.0.1/$ROSBRIDGE_PORT" 2>/dev/null \
+      || timeout 1 bash -c "echo >/dev/tcp/127.0.0.1/$FOXGLOVE_PORT" 2>/dev/null \
+      || break
+    sleep 0.1
+done
+sleep 0.3
 flock -u 9
 exec 9>&-
 

@@ -6,8 +6,23 @@
 export const ROSBRIDGE_PORT = __HCROBOT_ROSBRIDGE_PORT__;
 export const FOXGLOVE_PORT = __HCROBOT_FOXGLOVE_PORT__;
 
-export const getRosbridgeUrl = (host = '127.0.0.1') =>
-  import.meta.env.VITE_ROSBRIDGE_URL || `ws://${host}:${ROSBRIDGE_PORT}`;
+const LOCAL_ROSBRIDGE_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
+
+export const getRosbridgeUrl = (host, locationOverride) => {
+  const configured = import.meta.env?.VITE_ROSBRIDGE_URL?.trim();
+  if (configured) return configured;
+
+  const loc = locationOverride ?? (typeof window !== 'undefined' ? window.location : null);
+  const candidateHost = host || loc?.hostname || '127.0.0.1';
+  const isLocalHost = LOCAL_ROSBRIDGE_HOSTS.has(String(candidateHost).toLowerCase());
+
+  if (!isLocalHost && loc?.host && (!host || host === loc.hostname)) {
+    const wsProtocol = loc.protocol === 'https:' ? 'wss:' : 'ws:';
+    return `${wsProtocol}//${loc.host}/rosbridge`;
+  }
+
+  return `ws://${host || '127.0.0.1'}:${ROSBRIDGE_PORT}`;
+};
 
 export const ROS_TOPICS = {
   MAP: '/map',

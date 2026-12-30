@@ -1,11 +1,52 @@
 import { clampView } from './physicalMapView';
 
+export const SPEED_FRESH_MS = 1500;
+export const POSE_FRESH_MS = 2000;
+export const HEALTH_FRESH_MS = 3000;
+export const LOCALIZATION_FRESH_MS = 5000;
+
+const POSE_MIN_DELTA_M = 0.002;
+const POSE_MIN_DELTA_YAW_RAD = 0.0035;
+const POSE_MIN_DELTA_SPEED_MPS = 0.005;
+const POSE_FAST_JUMP_M = 0.05;
+const POSE_FAST_JUMP_YAW_RAD = 0.08;
+const POSE_UI_MIN_INTERVAL_MS = 60;
+
+export function computeTelemetryFreshnessKey(
+  { speedAt = 0, healthAt = 0, poseAt = 0, locAt = 0 } = {},
+  now = Date.now(),
+) {
+  const speedFresh = speedAt > 0 && now - speedAt <= SPEED_FRESH_MS ? 1 : 0;
+  const healthFresh = healthAt > 0 && now - healthAt <= HEALTH_FRESH_MS ? 1 : 0;
+  const poseFresh = poseAt > 0 && now - poseAt <= POSE_FRESH_MS ? 1 : 0;
+  const locFresh = locAt > 0 && now - locAt <= LOCALIZATION_FRESH_MS ? 1 : 0;
+  return `${speedFresh}${healthFresh}${poseFresh}${locFresh}`;
+}
+
+export function shouldCommitRobotPose(prevPose, nextPose, lastCommitAt = 0, now = Date.now()) {
+  if (!nextPose || ![nextPose.x, nextPose.y, nextPose.yaw].every(Number.isFinite)) return false;
+  if (!prevPose || !lastCommitAt) return true;
+
+  const dist = Math.hypot(nextPose.x - prevPose.x, nextPose.y - prevPose.y);
+  const rawYaw = nextPose.yaw - prevPose.yaw;
+  const yawDiff = Math.abs(Math.atan2(Math.sin(rawYaw), Math.cos(rawYaw)));
+  const speedDiff = Math.abs((nextPose.linearVelocity || 0) - (prevPose.linearVelocity || 0));
+
+  if (dist < POSE_MIN_DELTA_M && yawDiff < POSE_MIN_DELTA_YAW_RAD && speedDiff < POSE_MIN_DELTA_SPEED_MPS) {
+    return false;
+  }
+  if (dist >= POSE_FAST_JUMP_M || yawDiff >= POSE_FAST_JUMP_YAW_RAD) {
+    return true;
+  }
+  return now - lastCommitAt >= POSE_UI_MIN_INTERVAL_MS;
+}
+
 export function robotMapStatus({ connected, runtime, mapId, poseAt, localized, now = Date.now() }) {
   if (!connected) return 'offline';
   if (runtime.mode === 'STARTING') return 'starting';
   if (runtime.activeMap && runtime.activeMap !== mapId) return 'otherMap';
   if (runtime.mode !== 'NAVIGATION' || !runtime.activeMap) return 'inactive';
-  if (!poseAt || now - poseAt > 2000) return 'waiting';
+  if (!poseAt || now - poseAt > POSE_FRESH_MS) return 'waiting';
   return localized ? 'located' : 'estimate';
 }
 

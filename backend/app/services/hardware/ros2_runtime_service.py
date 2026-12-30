@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import logging
 import os
 import re
@@ -38,6 +39,7 @@ logger = logging.getLogger(__name__)
 
 # Tu quet: SLAM active + cho cam bien (toi 30 lan) + /map + Nav2 + dem nguoc 10 s ~ 1-2 phut.
 EXPLORE_START_GUARD_SEC = 150.0
+STATUS_CACHE_TTL_SEC = 2.0
 RUNTIME_ISSUE_TAIL_BYTES = 16384
 MAX_RUNTIME_ISSUES = 12
 
@@ -195,6 +197,8 @@ class Ros2RuntimeService:
         self.maps_dir = self.project_root / "robot" / "maps"
         self.runtime_dir = self.project_root / "output" / "runtime"
         self._lock = threading.Lock()
+        self._status_lock = threading.Lock()
+        self._status_cache: Optional[tuple[float, dict]] = None
         self._explore_guard = threading.Lock()
         self._stopping_exploration = 0
         self._launcher: Optional[subprocess.Popen] = None
@@ -337,8 +341,12 @@ class Ros2RuntimeService:
                     raise Ros2RuntimeError(f"Tiến trình quét map đã thoát khi khởi động (mã {exit_code}).{suffix}")
             self._launcher = launcher
             self._active_log_paths = (stdout_path, stderr_path)
+            self._invalidate_status_cache()
 
         return int(launcher.pid)
+
+    def _invalidate_status_cache(self) -> None:
+        self._status_cache = None
 
     def start_mapping(self) -> dict:
         pid = self._spawn("start_wsl_slam.sh", log_prefix="foxglove-mapping-web")
@@ -454,6 +462,7 @@ class Ros2RuntimeService:
         if nav_stopped:
             self._explore_launch = None
             self._last_mode = "MAPPING"
+        self._invalidate_status_cache()
         confirmed = nav_stopped and motor_ack
         return {
             "status": "STOPPED" if confirmed else "STOP_UNCONFIRMED",
@@ -546,6 +555,7 @@ class Ros2RuntimeService:
             pending_pgm.unlink(missing_ok=True)
 
         self._last_map = safe_name
+        self._invalidate_status_cache()
         return {
             "status": "SUCCESS",
             "mode": "VALIDATED",
@@ -688,6 +698,7 @@ class Ros2RuntimeService:
             self._nav_launch = (self._launcher, safe_name, time.monotonic())
         self._last_mode = "NAVIGATION"
         self._last_map = safe_name
+        self._invalidate_status_cache()
         return {
             "status": "STARTING",
             "mode": "NAVIGATION",
@@ -723,6 +734,21 @@ class Ros2RuntimeService:
             return "OFFLINE"
 
     def get_status(self, *, refresh_map: bool = False) -> dict:
+        if not refresh_map:
+            cached = self._status_cache
+            if cached is not None and (time.monotonic() - cached[0]) < STATUS_CACHE_TTL_SEC:
+                return copy.deepcopy(cached[1])
+
+        with self._status_lock:
+            if not refresh_map:
+                cached = self._status_cache
+                if cached is not None and (time.monotonic() - cached[0]) < STATUS_CACHE_TTL_SEC:
+                    return copy.deepcopy(cached[1])
+            payload = self._compute_status(refresh_map=refresh_map)
+            self._status_cache = (time.monotonic(), copy.deepcopy(payload))
+            return payload
+
+    def _compute_status(self, *, refresh_map: bool = False) -> dict:
         rosbridge_online = self._port_open(settings.ROSBRIDGE_PORT)
         foxglove_online = self._port_open(settings.FOXGLOVE_PORT)
         foxglove_ws_url = f"ws://127.0.0.1:{settings.FOXGLOVE_PORT}"

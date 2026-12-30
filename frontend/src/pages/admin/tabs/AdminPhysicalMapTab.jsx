@@ -106,7 +106,13 @@ import {
 import { PANEL_SECTIONS, panelSectionLabel, fitCanvasSize, loadPanelState, savePanelState, showMapPanel } from './physicalMapPanel';
 import { PhysicalMapToolbar } from './PhysicalMapToolbar';
 import { PhysicalWorkflowActivity, PhysicalWorkflowActivityBadge } from './PhysicalWorkflowActivity';
-import { drawMapRobot, focusRobotView, robotMapStatus } from './physicalMapRobot';
+import {
+  computeTelemetryFreshnessKey,
+  drawMapRobot,
+  focusRobotView,
+  robotMapStatus,
+  shouldCommitRobotPose,
+} from './physicalMapRobot';
 import PhysicalMapPopup from './PhysicalMapPopup';
 import PhysicalMapAppearanceControls from './PhysicalMapAppearanceControls';
 import { PhysicalMapItemsPanel } from './PhysicalMapItemsPanel';
@@ -409,16 +415,30 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
   const [driveBlock, setDriveBlock] = useState(null);
   // Ban sao /robot/sensor_health (1 Hz) de ve lai dong ho toc do + huy hieu vung giam toc
   const [healthState, setHealthState] = useState(null);
-  // Re-evaluate freshness even if all telemetry stops without closing the socket.
-  const [, refreshTelemetry] = useState(0);
+  // Re-evaluate freshness only when a telemetry stream transitions between fresh and stale.
+  const [, setTelemetryFreshness] = useState('0000');
   useEffect(() => {
-    if (!isRosConnected) return;
-    const timer = setInterval(() => refreshTelemetry((tick) => tick + 1), 500);
+    if (!isRosConnected) {
+      setTelemetryFreshness('0000');
+      return undefined;
+    }
+    const syncFreshness = () => {
+      const nextKey = computeTelemetryFreshnessKey({
+        speedAt: speedAtRef.current,
+        healthAt: navigationRef.current.healthAt,
+        poseAt: navigationRef.current.poseAt,
+        locAt: locManagerRef.current.at,
+      });
+      setTelemetryFreshness((prev) => (prev === nextKey ? prev : nextKey));
+    };
+    syncFreshness();
+    const timer = setInterval(syncFreshness, 500);
     return () => clearInterval(timer);
   }, [isRosConnected]);
   const speedEmaRef = useRef(0);
   const speedAtRef = useRef(0);
   const stationarySinceRef = useRef(0);
+  const lastPoseCommitRef = useRef({ pose: null, at: 0 });
   const navigationRef = useRef({ poseAt: 0, costmapAt: 0, costmap: null, healthAt: 0, health: null });
   const [hardwareInfo, setHardwareInfo] = useState({
     model: 'RPLiDAR A1M8',
@@ -853,9 +873,10 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     return makeMapDisplayCanvas(displayPixels, mapConfig, { filterNoise, smoothWalls, hideUnknown: hideRasterUnknown });
   }, [showSchematic, displayPixels, showOriginalMap, mapImage, mapConfig, filterNoise, smoothWalls, hideRasterUnknown]);
   const navigationMapReady = !piNav && isRosConnected && nav2Runtime.mode === 'NAVIGATION' && nav2Runtime.activeMap === mapConfig.mapId;
-  const managerLoc = localizationFromManager(locManager.msg, locManager.at);
+  const locReceivedAt = locManagerRef.current.at || locManager.at;
+  const managerLoc = localizationFromManager(locManager.msg, locReceivedAt);
   const isLocalized = managerLoc.fresh
-    ? managerLoc.localized && locManager.at >= localizationRef.current.requestedAt
+    ? managerLoc.localized && locReceivedAt >= localizationRef.current.requestedAt
     : localizationReady;
   const showInitialPoseAction = navigationMapReady && connectionMode === 'pi5'
     && (isPoseSetMode || (!isLocalized && managerLoc.tone !== 'busy'));
@@ -1246,6 +1267,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     // map -> odom do SLAM Toolbox (che do quet map) hoac AMCL (Navigation) phat,
     // nen cach nay chay ca khi quet map, luc chua co /amcl_pose.
     navigationRef.current = { poseAt: 0, costmapAt: 0, costmap: null, healthAt: 0, health: null };
+    lastPoseCommitRef.current = { pose: null, at: 0 };
     clearScan();
     localizationRef.current = { mapId: null, requestedAt: 0, confirmed: false };
     setLocalizationReady(false);
@@ -1256,8 +1278,15 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
       if (!mapToOdom || !odom || now - mapToOdom.receivedAt > 2000 || now - odom.receivedAt > 1000) return;
       const pose = composeMapPose(mapToOdom, odom);
       if (!pose || ![pose.x, pose.y, pose.yaw].every(Number.isFinite)) return;
+      const wasPoseStale = !navigationRef.current.poseAt || now - navigationRef.current.poseAt > 2000;
       navigationRef.current.poseAt = now;
-      setRobotPose(pose);
+      if (
+        wasPoseStale ||
+        shouldCommitRobotPose(lastPoseCommitRef.current.pose, pose, lastPoseCommitRef.current.at, now)
+      ) {
+        lastPoseCommitRef.current = { pose, at: now };
+        setRobotPose(pose);
+      }
     };
 
     client.subscribe(
@@ -1290,7 +1319,7 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
         const rawSpeed = Number.isFinite(measuredSpeed) ? measuredSpeed : 0;
         const angularVelocity = msg?.twist?.twist?.angular?.z ?? 0;
         const moving = Math.abs(rawSpeed) > 0.015 || Math.abs(angularVelocity) > 0.05;
-        setRobotMoving(moving);
+        setRobotMoving((prev) => (prev === moving ? prev : moving));
         const at = Number.isFinite(measuredSpeed) && Number.isFinite(angularVelocity) ? Date.now() : 0;
         if (moving || !at) stationarySinceRef.current = 0;
         else if (!stationarySinceRef.current || at - speedAtRef.current > 2000) stationarySinceRef.current = at;
@@ -1363,12 +1392,34 @@ export const AdminPhysicalMapTab = ({ currentUser }) => {
     });
 
     // Gac cong dinh vi tren robot: UNLOCALIZED / LOCALIZING / LOCALIZED / LOCALIZATION_LOST + ly do.
+    let lastLocSignature = '';
     client.subscribe('/localization/state', ROS_MSG_TYPES.STRING, (msg) => {
       try {
         const data = JSON.parse(msg.data);
-        const previous = locManagerRef.current.msg?.state;
-        locManagerRef.current = { msg: data, at: Date.now() };
-        setLocManager(locManagerRef.current);
+        const now = Date.now();
+        const prevEntry = locManagerRef.current;
+        const previous = prevEntry.msg?.state;
+        const wasLocStale = !prevEntry.at || now - prevEntry.at > 5000;
+        const crossedRequest = prevEntry.at < localizationRef.current.requestedAt
+          && now >= localizationRef.current.requestedAt;
+        const scorePct = Number.isFinite(data.score) ? Math.round(data.score * 100) : '';
+        const candidateCount = Array.isArray(data.candidates) ? data.candidates.length : 0;
+        const nextSignature = [
+          data.state || '',
+          data.map || '',
+          Boolean(data.motion_allowed),
+          Boolean(data.relocalizing),
+          data.relocalize_phase || '',
+          Boolean(data.auto_relocalize),
+          data.reason || '',
+          scorePct,
+          candidateCount,
+        ].join('|');
+        locManagerRef.current = { msg: data, at: now };
+        if (wasLocStale || crossedRequest || nextSignature !== lastLocSignature) {
+          lastLocSignature = nextSignature;
+          setLocManager(locManagerRef.current);
+        }
         if (previous && previous !== data.state && data.reason) setNavStatus(data.reason);
       } catch { /* bo qua goi tin hong */ }
     });
